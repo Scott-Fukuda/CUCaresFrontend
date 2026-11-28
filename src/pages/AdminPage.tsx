@@ -407,12 +407,19 @@ const AdminPage: React.FC<AdminPageProps> = ({
     fetchAllOpportunities();
   }, []);
 
-  // Past opportunities that still show attendance_marked === false, most recent first.
+  const registeredCount = (opp: Opportunity) =>
+    opp.involved_users?.filter((u) => u.registered === true).length ?? 0;
+
+  // Past opportunities that still show attendance_marked === false, most recent
+  // first. Unapproved events and events nobody registered for are left out:
+  // there is no attendance for a host to mark on either.
   const unmarkedPastOpportunities = React.useMemo(() => {
     const now = new Date();
     return allTimeOpportunities
       .filter((opp) => {
         if (opp.attendance_marked) return false;
+        if (opp.approved === false) return false;
+        if (registeredCount(opp) === 0) return false;
         const oppDateTime = new Date(`${opp.date}T${opp.time || '00:00:00'}`);
         if (isNaN(oppDateTime.getTime())) return false;
         return oppDateTime < now;
@@ -1102,9 +1109,10 @@ const promptAndDownloadCsv = async () => {
                 Attendance Not Marked ({unmarkedPastOpportunities.length})
               </h2>
               <p className="text-gray-600 mb-4">
-                Past opportunities whose host has not submitted attendance yet. An event
-                with no attendees still counts as marked once the host submits it, so
-                anything listed here has had no submission at all.
+                Approved past opportunities with at least one registered sign-up whose
+                host has not submitted attendance yet. An event with no attendees still
+                counts as marked once the host submits it, so anything listed here has
+                had no submission at all.
               </p>
 
               {unmarkedPastOpportunities.length === 0 ? (
@@ -1139,7 +1147,11 @@ const promptAndDownloadCsv = async () => {
                       </thead>
                       <tbody className="bg-white divide-y divide-gray-200">
                         {unmarkedPastOpportunities.map((opp) => (
-                          <tr key={opp.id} className="hover:bg-gray-50">
+                          <tr
+                            key={opp.id}
+                            onClick={() => navigate(`/opportunity/${opp.id}`)}
+                            className="hover:bg-gray-50 cursor-pointer"
+                          >
                             <td className="px-6 py-4">
                               <div className="text-sm font-medium text-gray-900">{opp.name}</div>
                               <span className="inline-block mt-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
@@ -1156,11 +1168,14 @@ const promptAndDownloadCsv = async () => {
                               {formatDate(`${opp.date}T${opp.time || '00:00:00'}`)}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                              {opp.involved_users?.length ?? 0}
+                              {registeredCount(opp)}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap">
                               <button
-                                onClick={() => navigate(`/opportunity/${opp.id}`)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(`/opportunity/${opp.id}`);
+                                }}
                                 className="text-cornell-red hover:text-red-800 font-medium"
                               >
                                 Mark attendance
