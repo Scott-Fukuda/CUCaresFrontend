@@ -16,8 +16,11 @@ const AttendanceManager: React.FC<AttendanceManagerProps> = ({
   const [attendedUsers, setAttendedUsers] = useState<Set<number>>(new Set());
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showDurationPopup, setShowDurationPopup] = useState(false);
-  const [durationHours, setDurationHours] = useState(0);
-  const [durationMinutes, setDurationMinutes] = useState(0);
+  // The duration fields start at the event's scheduled duration, which is the
+  // expected runtime; the host only has to touch them if it actually ran long or short.
+  const scheduledDuration = Number(opportunity.duration) || 0;
+  const [durationHours, setDurationHours] = useState(Math.floor(scheduledDuration / 60));
+  const [durationMinutes, setDurationMinutes] = useState(scheduledDuration % 60);
   const [isUpdating, setIsUpdating] = useState(false);
 
   // Sync attendedUsers from backend whenever attendance data changes, but don't
@@ -34,6 +37,12 @@ const AttendanceManager: React.FC<AttendanceManagerProps> = ({
       setAttendedUsers(attendedUserIds);
     }
   }, [opportunity.attendance_marked, opportunity.involved_users, isUpdating]);
+
+  useEffect(() => {
+    if (showDurationPopup) return;
+    setDurationHours(Math.floor(scheduledDuration / 60));
+    setDurationMinutes(scheduledDuration % 60);
+  }, [scheduledDuration, showDurationPopup]);
 
   const handleAttendanceToggle = (userId: number) => {
     setAttendedUsers((prev) => {
@@ -77,7 +86,6 @@ const AttendanceManager: React.FC<AttendanceManagerProps> = ({
 
   // opportunity.duration is stored in minutes; used as the fallback runtime when
   // nobody attended.
-  const scheduledDuration = Number(opportunity.duration) || 0;
   const scheduledDurationLabel = (() => {
     const h = Math.floor(scheduledDuration / 60);
     const m = scheduledDuration % 60;
@@ -110,8 +118,8 @@ const AttendanceManager: React.FC<AttendanceManagerProps> = ({
 
   const handleDurationCancel = () => {
     setShowDurationPopup(false);
-    setDurationHours(0);
-    setDurationMinutes(0);
+    setDurationHours(Math.floor(scheduledDuration / 60));
+    setDurationMinutes(scheduledDuration % 60);
   };
 
   // Create opportunity date/time - dates are already converted to Eastern Time by the API
@@ -258,7 +266,10 @@ const AttendanceManager: React.FC<AttendanceManagerProps> = ({
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white p-6 rounded-2xl shadow-lg max-w-md w-full mx-4">
             <h3 className="text-xl font-bold mb-4">Event Duration</h3>
-            <p className="text-gray-600 mb-4">How long did the event run for?</p>
+            <p className="text-gray-600 mb-4">
+              How long did the event run for? Prefilled with the scheduled duration of{' '}
+              {scheduledDurationLabel} — adjust it if the event ran long or short.
+            </p>
 
             <div className="space-y-4">
               <div className="flex items-center space-x-4">
