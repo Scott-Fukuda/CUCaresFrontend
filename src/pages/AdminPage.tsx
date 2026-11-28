@@ -355,6 +355,8 @@ const AdminPage: React.FC<AdminPageProps> = ({
   const [allTimeOpportunities, setAllTimeOpportunities] = useState<Opportunity[]>([]);
   const [attendanceLoading, setAttendanceLoading] = useState(true);
   const [attendanceError, setAttendanceError] = useState<string | null>(null);
+  const [selectedUnmarkedOpps, setSelectedUnmarkedOpps] = useState<Set<number>>(new Set());
+  const [isMarkingAttendance, setIsMarkingAttendance] = useState(false);
 
   const [userCsv, setUserCsv] = useState<string | null>(null);
   const [oppCsv, setOppCsv] = useState<string | null>(null);
@@ -426,6 +428,92 @@ const AdminPage: React.FC<AdminPageProps> = ({
       })
       .sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
   }, [allTimeOpportunities]);
+
+  const toggleUnmarkedOpp = (oppId: number) => {
+    setSelectedUnmarkedOpps((prev) => {
+      const next = new Set(prev);
+      if (next.has(oppId)) {
+        next.delete(oppId);
+      } else {
+        next.add(oppId);
+      }
+      return next;
+    });
+  };
+
+  const allUnmarkedSelected =
+    unmarkedPastOpportunities.length > 0 &&
+    unmarkedPastOpportunities.every((opp) => selectedUnmarkedOpps.has(opp.id));
+
+  const toggleAllUnmarkedOpps = () => {
+    setSelectedUnmarkedOpps(
+      allUnmarkedSelected ? new Set() : new Set(unmarkedPastOpportunities.map((o) => o.id))
+    );
+  };
+
+  // Marks every registered user as attended on each selected opportunity, using
+  // the event's scheduled duration as the runtime.
+  const handleMarkAllRegistrantsAttended = async () => {
+    const selected = unmarkedPastOpportunities.filter((opp) =>
+      selectedUnmarkedOpps.has(opp.id)
+    );
+    if (selected.length === 0) return;
+
+    const totalRegistrants = selected.reduce((sum, opp) => sum + registeredCount(opp), 0);
+    const confirmed = window.confirm(
+      `Mark all registered users as attended on ${selected.length} ` +
+        `${selected.length === 1 ? 'opportunity' : 'opportunities'}?\n\n` +
+        `${totalRegistrants} ${totalRegistrants === 1 ? 'registration' : 'registrations'} ` +
+        `will be marked attended and awarded points for each event's scheduled duration.`
+    );
+    if (!confirmed) return;
+
+    setIsMarkingAttendance(true);
+    const succeeded: number[] = [];
+    const failed: string[] = [];
+
+    for (const opp of selected) {
+      try {
+        await api.markAttendance({
+          user_ids:
+            opp.involved_users?.filter((u) => u.registered === true).map((u) => u.id) ?? [],
+          opportunity_id: opp.id,
+          duration: Number(opp.duration) || 0,
+        });
+        succeeded.push(opp.id);
+      } catch (err: any) {
+        console.error(`Failed to mark attendance for opportunity ${opp.id}:`, err);
+        failed.push(`${opp.name}: ${err.message || 'unknown error'}`);
+      }
+    }
+
+    // Drop the ones that went through from the list, and keep the rest selected
+    // so a retry does not need the boxes ticked again.
+    const succeededSet = new Set(succeeded);
+    if (succeeded.length > 0) {
+      setAllTimeOpportunities((prev) =>
+        prev.map((opp) =>
+          succeededSet.has(opp.id) ? { ...opp, attendance_marked: true } : opp
+        )
+      );
+      queryClient.invalidateQueries({ queryKey: ['opportunities'] });
+      queryClient.invalidateQueries({ queryKey: ['opportunity'] });
+    }
+    setSelectedUnmarkedOpps((prev) => new Set([...prev].filter((id) => !succeededSet.has(id))));
+    setIsMarkingAttendance(false);
+
+    if (failed.length > 0) {
+      alert(
+        `Marked attendance on ${succeeded.length} of ${selected.length}.\n\nFailed:\n` +
+          failed.join('\n')
+      );
+    } else {
+      alert(
+        `Marked attendance on ${succeeded.length} ` +
+          `${succeeded.length === 1 ? 'opportunity' : 'opportunities'}.`
+      );
+    }
+  };
 
   const handleOpportunityToggle = (oppId: number) => {
     const newSelected = new Set(selectedOpportunities);
@@ -1115,6 +1203,27 @@ const promptAndDownloadCsv = async () => {
                 had no submission at all.
               </p>
 
+              {unmarkedPastOpportunities.length > 0 && selectedUnmarkedOpps.size > 0 && (
+                <div className="mb-4 flex flex-wrap items-center gap-3">
+                  <button
+                    onClick={handleMarkAllRegistrantsAttended}
+                    disabled={isMarkingAttendance}
+                    className="bg-green-600 text-white px-6 py-3 rounded-lg hover:bg-green-700 transition-colors font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isMarkingAttendance
+                      ? 'Marking attendance...'
+                      : `Mark All Registrants Attended (${selectedUnmarkedOpps.size})`}
+                  </button>
+                  <button
+                    onClick={() => setSelectedUnmarkedOpps(new Set())}
+                    disabled={isMarkingAttendance}
+                    className="text-gray-600 hover:text-gray-900 font-medium disabled:opacity-50"
+                  >
+                    Clear selection
+                  </button>
+                </div>
+              )}
+
               {unmarkedPastOpportunities.length === 0 ? (
                 <div className="text-center py-8 text-gray-500 bg-white rounded-lg border">
                   <p>Every past opportunity has had its attendance marked.</p>
@@ -1125,6 +1234,15 @@ const promptAndDownloadCsv = async () => {
                     <table className="min-w-full divide-y divide-gray-200">
                       <thead className="bg-gray-50">
                         <tr>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            <input
+                              type="checkbox"
+                              checked={allUnmarkedSelected}
+                              onChange={toggleAllUnmarkedOpps}
+                              aria-label="Select all opportunities"
+                              className="h-4 w-4 text-cornell-red focus:ring-cornell-red border-gray-300 rounded"
+                            />
+                          </th>
                           <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                             Name
                           </th>
@@ -1150,8 +1268,22 @@ const promptAndDownloadCsv = async () => {
                           <tr
                             key={opp.id}
                             onClick={() => navigate(`/opportunity/${opp.id}`)}
-                            className="hover:bg-gray-50 cursor-pointer"
+                            className={`cursor-pointer ${
+                              selectedUnmarkedOpps.has(opp.id) ? 'bg-red-50' : 'hover:bg-gray-50'
+                            }`}
                           >
+                            <td
+                              className="px-6 py-4 whitespace-nowrap"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={selectedUnmarkedOpps.has(opp.id)}
+                                onChange={() => toggleUnmarkedOpp(opp.id)}
+                                aria-label={`Select ${opp.name}`}
+                                className="h-4 w-4 text-cornell-red focus:ring-cornell-red border-gray-300 rounded"
+                              />
+                            </td>
                             <td className="px-6 py-4">
                               <div className="text-sm font-medium text-gray-900">{opp.name}</div>
                               <span className="inline-block mt-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
