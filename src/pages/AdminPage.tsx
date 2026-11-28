@@ -133,6 +133,7 @@ const SortableCard: React.FC<{ item: FeedItem }> = ({ item }) => {
 const ADMIN_TABS = [
   { id: 'overview', label: 'Overview', description: 'Totals and shortcuts.' },
   { id: 'approvals', label: 'Approvals', description: 'Opportunities and organizations awaiting review.' },
+  { id: 'attendance', label: 'Attendance', description: 'Past opportunities whose attendance has not been marked yet.' },
   { id: 'feed', label: 'Feed order', description: 'Drag to reorder the feed and hide series.' },
   { id: 'outreach', label: 'Outreach', description: 'Announcement banner and invite links.' },
   { id: 'data', label: 'Users & data', description: 'Emails, CSV exports and the security token.' },
@@ -350,6 +351,11 @@ const AdminPage: React.FC<AdminPageProps> = ({
   const [showCsv, setShowCsv] = useState(false);
   const [csvError, setCsvError] = useState<string | null>(null);
   // CSV data management
+  // ── Unmarked attendance state ──────────────────────────────────────────────
+  const [allTimeOpportunities, setAllTimeOpportunities] = useState<Opportunity[]>([]);
+  const [attendanceLoading, setAttendanceLoading] = useState(true);
+  const [attendanceError, setAttendanceError] = useState<string | null>(null);
+
   const [userCsv, setUserCsv] = useState<string | null>(null);
   const [oppCsv, setOppCsv] = useState<string | null>(null);
   const [activeCsv, setActiveCsv] = useState<'users' | 'opps' | null>(null);
@@ -380,6 +386,39 @@ const AdminPage: React.FC<AdminPageProps> = ({
 
     fetchUnapprovedData();
   }, []);
+
+  // The `opportunities` prop comes from /opps/current, so past events are not in
+  // it. Fetch the all-time list to find past events with unmarked attendance.
+  useEffect(() => {
+    const fetchAllOpportunities = async () => {
+      try {
+        setAttendanceLoading(true);
+        setAttendanceError(null);
+        const all = await api.getOpportunities();
+        setAllTimeOpportunities(all);
+      } catch (err: any) {
+        console.error('Error fetching all opportunities:', err);
+        setAttendanceError(err.message || 'Failed to fetch opportunities');
+      } finally {
+        setAttendanceLoading(false);
+      }
+    };
+
+    fetchAllOpportunities();
+  }, []);
+
+  // Past opportunities that still show attendance_marked === false, most recent first.
+  const unmarkedPastOpportunities = React.useMemo(() => {
+    const now = new Date();
+    return allTimeOpportunities
+      .filter((opp) => {
+        if (opp.attendance_marked) return false;
+        const oppDateTime = new Date(`${opp.date}T${opp.time || '00:00:00'}`);
+        if (isNaN(oppDateTime.getTime())) return false;
+        return oppDateTime < now;
+      })
+      .sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
+  }, [allTimeOpportunities]);
 
   const handleOpportunityToggle = (oppId: number) => {
     const newSelected = new Set(selectedOpportunities);
@@ -677,7 +716,12 @@ const promptAndDownloadCsv = async () => {
         <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label="Admin sections">
           {ADMIN_TABS.map((tab) => {
             const isActive = tab.id === activeTab;
-            const badge = tab.id === 'approvals' ? pendingCount : 0;
+            const badge =
+              tab.id === 'approvals'
+                ? pendingCount
+                : tab.id === 'attendance'
+                  ? unmarkedPastOpportunities.length
+                  : 0;
             return (
               <button
                 key={tab.id}
@@ -704,7 +748,7 @@ const promptAndDownloadCsv = async () => {
       {activeTab === 'overview' && (
         <>
       {/* Statistics Section */}
-      <div className="mb-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="mb-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <div className="bg-white p-6 rounded-lg shadow-lg border">
           <div className="flex items-center">
             <div className="flex-shrink-0">
@@ -783,6 +827,42 @@ const promptAndDownloadCsv = async () => {
               <p className="text-2xl font-semibold text-gray-900">
                 {organizations.filter((org) => org.approved !== false).length}
               </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white p-6 rounded-lg shadow-lg border">
+          <div className="flex items-center">
+            <div className="flex-shrink-0">
+              <div className="w-8 h-8 bg-amber-100 rounded-lg flex items-center justify-center">
+                <svg
+                  className="w-5 h-5 text-amber-600"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"
+                  />
+                </svg>
+              </div>
+            </div>
+            <div className="ml-4">
+              <p className="text-sm font-medium text-gray-500">Attendance Not Marked</p>
+              <p className="text-2xl font-semibold text-gray-900">
+                {attendanceLoading ? '\u2014' : unmarkedPastOpportunities.length}
+              </p>
+              {!attendanceLoading && unmarkedPastOpportunities.length > 0 && (
+                <button
+                  onClick={() => setActiveTab('attendance')}
+                  className="text-xs font-semibold text-cornell-red hover:text-red-800"
+                >
+                  Review past events →
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -997,6 +1077,104 @@ const promptAndDownloadCsv = async () => {
           </div>
         </>
       )}
+        </>
+      )}
+
+      {activeTab === 'attendance' && (
+        <>
+          {attendanceLoading && (
+            <div className="text-center py-12">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cornell-red mx-auto mb-4"></div>
+              <p className="text-gray-600">Loading opportunities...</p>
+            </div>
+          )}
+
+          {attendanceError && (
+            <div className="mb-6 p-4 bg-red-100 border border-red-400 text-red-700 rounded-lg">
+              <p className="font-semibold">Error:</p>
+              <p>{attendanceError}</p>
+            </div>
+          )}
+
+          {!attendanceLoading && (
+            <div className="mb-12">
+              <h2 className="text-2xl font-semibold text-gray-900 mb-2">
+                Attendance Not Marked ({unmarkedPastOpportunities.length})
+              </h2>
+              <p className="text-gray-600 mb-4">
+                Past opportunities whose host has not submitted attendance yet. An event
+                with no attendees still counts as marked once the host submits it, so
+                anything listed here has had no submission at all.
+              </p>
+
+              {unmarkedPastOpportunities.length === 0 ? (
+                <div className="text-center py-8 text-gray-500 bg-white rounded-lg border">
+                  <p>Every past opportunity has had its attendance marked.</p>
+                </div>
+              ) : (
+                <div className="bg-white rounded-lg border overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200">
+                      <thead className="bg-gray-50">
+                        <tr>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Name
+                          </th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Organization
+                          </th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Host
+                          </th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Date
+                          </th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Signed Up
+                          </th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Actions
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {unmarkedPastOpportunities.map((opp) => (
+                          <tr key={opp.id} className="hover:bg-gray-50">
+                            <td className="px-6 py-4">
+                              <div className="text-sm font-medium text-gray-900">{opp.name}</div>
+                              <span className="inline-block mt-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                                Attendance not marked
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                              {opp.host_org_name || opp.nonprofit || '\u2014'}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                              {getUserNameById(opp.host_id)}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                              {formatDate(`${opp.date}T${opp.time || '00:00:00'}`)}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                              {opp.involved_users?.length ?? 0}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <button
+                                onClick={() => navigate(`/opportunity/${opp.id}`)}
+                                className="text-cornell-red hover:text-red-800 font-medium"
+                              >
+                                Mark attendance
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
 
