@@ -143,7 +143,7 @@ const ProfilePage: React.FC<ProfilePageProps> = (props) => {
   // Load allTimeMyOpps when viewing the current user's own profile
   useEffect(() => {
     if (!isCurrentUser || allTimeMyOpps.length > 0) return;
-    getUserAllTimeOpps(currentUser.id)
+    getUserAllTimeOpps(currentUser.id, true) // includeUpcoming: allTimeMyOpps backs the ID lookup, which covers future events too
       .then(setAllTimeMyOpps)
       .catch((err) => console.error('Error loading allTimeMyOpps:', err));
   }, [isCurrentUser, currentUser.id]);

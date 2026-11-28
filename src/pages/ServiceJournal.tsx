@@ -9,9 +9,21 @@ import OppLookup from "../components/OppLookup";
 type ServiceJournalEntry = {
   id: number;
   name: string;
+  // ISO-8601 Eastern wall clock, e.g. "2026-11-10T09:00:00"
   date: string;
   duration: number;
+  // Credited hours: the runtime recorded at attendance when there is one,
+  // otherwise the scheduled duration. Computed by the backend.
+  hours: number;
   attended: boolean;
+};
+
+// Render the event date without letting the viewer's timezone shift the day.
+const formatJournalDate = (isoDate: string): string => {
+  const [datePart] = String(isoDate || '').split('T');
+  const [year, month, day] = (datePart || '').split('-');
+  if (!year || !month || !day) return datePart || '';
+  return `${Number(month)}/${Number(day)}/${year}`;
 };
 
 interface ServiceJournalProps {
@@ -45,7 +57,7 @@ const ServiceJournal: React.FC<ServiceJournalProps> = ({ currentUser, allOrgs, a
   // Load allTimeMyOpps if not already populated (e.g. direct navigation to this page)
   useEffect(() => {
     if (allTimeMyOpps.length === 0) {
-      getUserAllTimeOpps(currentUser.id)
+      getUserAllTimeOpps(currentUser.id, true) // includeUpcoming: PastAttendedOpportunities does its own past filtering
         .then(setAllTimeMyOpps)
         .catch((err) => console.error('Error loading allTimeMyOpps:', err));
     }
@@ -87,7 +99,7 @@ const ServiceJournal: React.FC<ServiceJournalProps> = ({ currentUser, allOrgs, a
   }, [userId]);
 
   // Derived statistics
-  const totalHours = opportunities.reduce((sum, opp) => sum + opp.duration / 60, 0);
+  const totalHours = opportunities.reduce((sum, opp) => sum + (opp.hours ?? opp.duration / 60), 0);
   const attendanceRate =
     opportunities.length > 0
       ? Math.round(
@@ -130,9 +142,9 @@ const ServiceJournal: React.FC<ServiceJournalProps> = ({ currentUser, allOrgs, a
                 <td className="border p-2 text-center">{opp.id}</td>
                 <td className="border p-2">{opp.name}</td>
                 <td className="border p-2">
-                  {new Date(opp.date).toLocaleDateString()}
+                  {formatJournalDate(opp.date)}
                 </td>
-                <td className="border p-2 text-center">{(opp.duration / 60).toFixed(2)}</td>
+                <td className="border p-2 text-center">{(opp.hours ?? opp.duration / 60).toFixed(2)}</td>
                 <td className="border p-2 text-center">
                   {opp.attended ? "✅" : "❌"}
                 </td>

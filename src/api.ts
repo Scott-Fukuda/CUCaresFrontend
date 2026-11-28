@@ -1513,28 +1513,22 @@ export const getRides = async (carpoolId: number): Promise<Ride[]> => {
 }
 
 
-// Fetch all opportunities for a user (registered or hosted, past and present)
-export const getUserAllTimeOpps = async (userId: number): Promise<Opportunity[]> => {
+// Fetch the user's past opportunities (attended, registered, or hosted).
+// Pass includeUpcoming to also get events that haven't happened yet.
+export const getUserAllTimeOpps = async (userId: number, includeUpcoming = false): Promise<Opportunity[]> => {
   try {
-    const response = await authenticatedRequest(`/service-journal/opps/${userId}`);
+    const query = includeUpcoming ? '?include_upcoming=true' : '';
+    const response = await authenticatedRequest(`/service-journal/opps/${userId}${query}`);
     const opps = Array.isArray(response) ? response : (response.opportunities || []);
 
     return opps.map((opp: any) => {
-      const dateObj = new Date(opp.date);
-      const easternDateStr = dateObj.toLocaleString('en-US', {
-        timeZone: 'America/New_York',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false,
-      });
-      const [datePart, timePart] = easternDateStr.split(', ');
-      const [month, day, year] = datePart.split('/');
-      const dateOnly = `${year}-${month}-${day}`;
-      const timeOnly = timePart;
+      // The service-journal endpoint sends ISO-8601 Eastern wall clock
+      // ("2026-11-10T09:00:00"), which is already the date and time to show.
+      // Split the string instead of going through Date, which would reinterpret
+      // it in the viewer's timezone and shift the day for early/late events.
+      const [datePart, timePart] = String(opp.date || '').split('T');
+      const dateOnly = datePart || '';
+      const timeOnly = (timePart || '00:00:00').slice(0, 8);
 
       const transformedInvolvedUsers = (opp.involved_users || []).map((u: any) => ({
         id: u.id,
@@ -1559,7 +1553,7 @@ export const getUserAllTimeOpps = async (userId: number): Promise<Opportunity[]>
         duration: opp.duration || 0,
         total_slots: opp.total_slots || 10,
         imageUrl: opp.image_url || opp.image || opp.imageUrl || '',
-        points: opp.duration || 0,
+        points: opp.actual_runtime ?? opp.duration ?? 0,
         isPrivate: false,
         host_id: opp.host_user_id || opp.host_org_id,
         host_org_id: opp.host_org_id,
@@ -1609,10 +1603,12 @@ export async function getServiceJournal(userId: string, token: string) {
   }
 }
 
-// Download the user's service journal CSV
+// Download the user's service journal CSV.
+// The backend builds the CSV (same rows, same hours calculation as the table),
+// so the columns can't drift away from the JSON the page renders.
 export const downloadServiceJournalCSV = async (userId: string, token: string) => {
   try {
-    const response = await fetch(`${ENDPOINT_URL}/api/service-journal/opps/${userId}`, {
+    const response = await fetch(`${ENDPOINT_URL}/api/service-journal/opps/${userId}/csv`, {
       headers: {
         Authorization: `Bearer ${token}`,
       },
@@ -1622,21 +1618,7 @@ export const downloadServiceJournalCSV = async (userId: string, token: string) =
       throw new Error(`Failed to fetch service journal: ${response.statusText}`);
     }
 
-    const data = await response.json();
-
-    // Convert data to CSV
-    const csvRows = [
-      ["Event Name", "Date", "Hours", "Attended"], // header
-      ...data.map((opp: any) => [
-        opp.name,
-        new Date(opp.date).toLocaleDateString(),
-        opp.duration / 60, // convert minutes to hours
-        opp.attended ? "Yes" : "No",
-      ]),
-    ];
-
-    const csvContent = csvRows.map((row) => row.join(",")).join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv" });
+    const blob = await response.blob();
     const url = window.URL.createObjectURL(blob);
 
     const a = document.createElement("a");
