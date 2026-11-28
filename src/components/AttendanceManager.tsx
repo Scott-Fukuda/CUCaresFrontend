@@ -47,21 +47,15 @@ const AttendanceManager: React.FC<AttendanceManagerProps> = ({
     });
   };
 
-  const handleSubmitClick = () => {
-    if (isSubmitting || (opportunity.attendance_marked && !isUpdating)) return;
-    setShowDurationPopup(true);
-  };
-
-  const handleDurationSubmit = async () => {
+  // Submits the current selection. An empty selection is valid: the event is
+  // still recorded as having had its attendance marked, just with 0 attendees.
+  const submitAttendance = async (totalMinutes: number) => {
     if (isSubmitting) return;
 
     const userIds = Array.from(attendedUsers);
 
     setIsSubmitting(true);
     try {
-      // Convert hours and minutes to total minutes
-      const totalMinutes = durationHours * 60 + durationMinutes;
-
       await api.markAttendance({
         user_ids: userIds,
         opportunity_id: opportunity.id,
@@ -79,6 +73,39 @@ const AttendanceManager: React.FC<AttendanceManagerProps> = ({
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  // opportunity.duration is stored in minutes; used as the fallback runtime when
+  // nobody attended.
+  const scheduledDuration = Number(opportunity.duration) || 0;
+  const scheduledDurationLabel = (() => {
+    const h = Math.floor(scheduledDuration / 60);
+    const m = scheduledDuration % 60;
+    if (h && m) return `${h}h ${m}m`;
+    if (h) return `${h}h`;
+    return `${m}m`;
+  })();
+
+  const handleSubmitClick = () => {
+    if (isSubmitting || (opportunity.attendance_marked && !isUpdating)) return;
+
+    // No one attended: there is no actual runtime to report, so skip the duration
+    // prompt and fall back to the event's scheduled duration.
+    if (attendedUsers.size === 0) {
+      const confirmed = window.confirm(
+        `No participants are marked as attended.\n\nSubmit with 0 attendees? The event will be recorded as having its attendance marked, using its scheduled duration of ${scheduledDurationLabel}.`
+      );
+      if (!confirmed) return;
+      submitAttendance(scheduledDuration);
+      return;
+    }
+
+    setShowDurationPopup(true);
+  };
+
+  const handleDurationSubmit = async () => {
+    // Convert hours and minutes to total minutes
+    await submitAttendance(durationHours * 60 + durationMinutes);
   };
 
   const handleDurationCancel = () => {
@@ -133,9 +160,14 @@ const AttendanceManager: React.FC<AttendanceManagerProps> = ({
           <strong>Event Start Time (Eastern):</strong> {displayTime}
         </p>
         <p className="text-sm text-blue-800 mt-1">✅ Attendance submission is always available</p>
-        {isAttendanceMarked && (
+        {isAttendanceMarked ? (
           <p className="text-sm text-green-800 mt-1 font-semibold">
-            ✅ Attendance has been marked for this event
+            ✅ Attendance has been marked for this event ({attendedUsers.size}{' '}
+            {attendedUsers.size === 1 ? 'attendee' : 'attendees'})
+          </p>
+        ) : (
+          <p className="text-sm text-amber-800 mt-1 font-semibold">
+            ⏳ Attendance has not been marked for this event yet
           </p>
         )}
       </div>
@@ -194,10 +226,14 @@ const AttendanceManager: React.FC<AttendanceManagerProps> = ({
           {isSubmitting
             ? 'Submitting...'
             : isUpdating
-              ? `Update Attendance (${attendedUsers.size} marked)`
+              ? attendedUsers.size === 0
+                ? 'Update Attendance (0 attendees)'
+                : `Update Attendance (${attendedUsers.size} marked)`
               : isAttendanceMarked
                 ? 'Attendance Already Submitted'
-                : `Submit Attendance (${attendedUsers.size} marked)`}
+                : attendedUsers.size === 0
+                  ? 'Mark Attendance (0 attendees)'
+                  : `Submit Attendance (${attendedUsers.size} marked)`}
         </button>
         {isAttendanceMarked && !isUpdating && (
           <button
