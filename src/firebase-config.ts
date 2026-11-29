@@ -21,6 +21,17 @@ export interface FirebaseUser {
   photoURL: string;
   uid: string;
   getIdToken: () => Promise<string>;
+  /**
+   * Which provider actually signed this user in — 'google.com' today.
+   *
+   * Callers need it to tell a federated sign-in, where the provider vouched
+   * for the address, from one where the user simply typed an address in. The
+   * `providerId` on Firebase's own User object is always the string 'firebase'
+   * and so is no use for this; the real answer is in `providerData`.
+   */
+  providerId: string;
+  /** Firebase's own view of whether the address has been proven. */
+  emailVerified: boolean;
 }
 
 const firebaseConfig = {
@@ -85,6 +96,8 @@ const mapFirebaseUser = (user: FirebaseAuthUser | null): FirebaseUser | null => 
     photoURL: user.photoURL || '',
     uid: user.uid,
     getIdToken: () => user.getIdToken(),
+    providerId: user.providerData[0]?.providerId || '',
+    emailVerified: user.emailVerified,
   };
 };
 
@@ -134,6 +147,8 @@ export const signInWithGoogle = async (): Promise<FirebaseUser> => {
       photoURL: user.photoURL || '',
       uid: user.uid,
       getIdToken: () => user.getIdToken(),
+      providerId: user.providerData[0]?.providerId || '',
+      emailVerified: user.emailVerified,
     };
 
     return firebaseUser;
