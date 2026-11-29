@@ -30,6 +30,24 @@ $error-text: #dc2626;
     display: flex;
     flex-direction: column;
     align-items: center;
+    position: relative;
+}
+
+.login-back {
+    position: absolute;
+    top: 1rem;
+    left: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: $text-gray;
+    transition: color 0.2s;
+
+    &:hover {
+        color: $cornell-red;
+    }
 }
 
 .login-logo {

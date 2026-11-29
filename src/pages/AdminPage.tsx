@@ -1159,8 +1159,39 @@ const promptAndDownloadCsv = async () => {
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                             {opp.nonprofit}
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {getUserNameById(opp.host_id)}
+                          <td className="px-6 py-4 text-sm text-gray-900">
+                            {/*
+                              * A public nonprofit submission is hosted by the
+                              * CampusCares account, so the creator name alone
+                              * would hide where it came from. Show the
+                              * nonprofit's own contact details instead.
+                              */}
+                            {opp.submitter ? (
+                              <div>
+                                <div className="font-medium">{opp.submitter.org}</div>
+                                <div className="text-xs text-gray-600">
+                                  {opp.submitter.name}
+                                </div>
+                                {opp.submitter.email && (
+                                  <a
+                                    href={`mailto:${opp.submitter.email}`}
+                                    className="text-xs text-cornell-red hover:underline break-all"
+                                  >
+                                    {opp.submitter.email}
+                                  </a>
+                                )}
+                                {opp.submitter.phone && (
+                                  <div className="text-xs text-gray-600">
+                                    {opp.submitter.phone}
+                                  </div>
+                                )}
+                                <div className="text-xs text-gray-500 mt-1 italic">
+                                  Submitted via public form
+                                </div>
+                              </div>
+                            ) : (
+                              getUserNameById(opp.host_id)
+                            )}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                             {formatDate(opp.date)}

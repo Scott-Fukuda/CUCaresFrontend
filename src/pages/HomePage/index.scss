@@ -263,6 +263,68 @@
         }
     }
 
+    /*
+     * The nonprofit entry point, sitting between the hero and the impact
+     * numbers. Deliberately a full-width band rather than another card: a
+     * nonprofit arriving here is not scanning the student-facing grid, so this
+     * has to read as a separate address on the page.
+     */
+    .nonprofit-cta {
+        width: 100vw;
+        padding: 40px 20px;
+        background-color: rgba($dark-red, 0.06);
+        border-top: 1px solid rgba($dark-red, 0.12);
+        border-bottom: 1px solid rgba($dark-red, 0.12);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+
+        .cta-text {
+            color: $dark-red;
+            font-weight: 600;
+            font-size: 20px;
+            text-align: center;
+
+            @media (max-width: 768px) {
+                font-size: 17px;
+            }
+        }
+
+        .cta-btn {
+            color: white;
+            font-weight: 600;
+            font-size: 14px;
+            background-color: $dark-red;
+            box-shadow: 0px 2px 4px 0px #0000001A;
+            padding: 10px 20px;
+            border-radius: 90px;
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+
+            &:hover {
+                background-color: rgba($dark-red, 0.85);
+            }
+
+            .arrow-icon {
+                transition: transform 0.2s ease;
+            }
+
+            &:hover .arrow-icon {
+                transform: translateX(5px);
+            }
+        }
+
+        .cta-sub {
+            color: $azure;
+            font-size: 13px;
+            text-align: center;
+        }
+    }
+
     .page {
         display: flex;
         flex-direction: column;

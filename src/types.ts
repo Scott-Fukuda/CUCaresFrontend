@@ -62,6 +62,19 @@ export interface Opportunity {
   multiopp?: MultiOpp | null;
   allow_carpool: boolean;
   carpool_id: string;
+  /**
+   * Contact details for an event posted through the public, no-account
+   * nonprofit form. Absent for anything a signed-in student created -- there
+   * the host user is the contact.
+   */
+  submitter?: OpportunitySubmitter | null;
+}
+
+export interface OpportunitySubmitter {
+  org: string;
+  name: string;
+  email: string;
+  phone: string;
 }
 
 type DaySlot = [string, number];

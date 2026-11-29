@@ -50,6 +50,16 @@ const Login: React.FC<LoginProps> = ({ onGoogleSignIn, error, isLoading, setCurr
   return (
     <div className="login" key={mode}>
       <div className="login-container" data-aos="fade-down">
+        {/*
+          * A way out of the sign-in prompt. A visitor who followed a shared
+          * event link, or clicked Login to look around, otherwise has no route
+          * back to the home page: this page replaces the whole app shell, so
+          * there is no header to use.
+          */}
+        <Link to="/" className="login-back" aria-label="Back to home">
+          <span aria-hidden="true">←</span>
+          <span>Home</span>
+        </Link>
         <img
           src="/logo.webp"
           alt="CampusCares Logo"

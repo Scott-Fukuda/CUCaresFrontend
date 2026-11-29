@@ -1153,7 +1153,10 @@ export const getUnapprovedOpportunities = async (): Promise<Opportunity[]> => {
         tags: opp.tags !== undefined ? opp.tags : [],
         redirect_url: opp.redirect_url !== undefined ? opp.redirect_url : null,
         allow_carpool: opp.allow_carpool,
-        carpool_id: opp.carpool_id !== undefined ? opp.carpool_id : null
+        carpool_id: opp.carpool_id !== undefined ? opp.carpool_id : null,
+        // Set only for public nonprofit submissions; the admin review table
+        // shows it so a reviewer can see who actually asked for volunteers.
+        submitter: opp.submitter || null
       };
     });
 
@@ -1234,6 +1237,65 @@ export const createOpportunity = async (formData: FormData): Promise<Opportunity
     const errorInfo = await response.json().catch(() => ({ message: response.statusText }));
     console.error('Error details:', errorInfo);
     throw new Error(errorInfo.message || 'Failed to create opportunity');
+  }
+
+  return response.json();
+};
+
+// --- Public (no-account) nonprofit submissions ---
+//
+// A nonprofit posting through the homepage form has no account, so these hit
+// the backend's /api/public/* routes instead of the authenticated ones. No
+// Firebase token is sent, and the backend decides the host org/user and keeps
+// the submission unapproved, so there is nothing for the client to set here.
+
+/** Approved orgs (id + name only), for the private-event visibility picker. */
+export const getPublicOrgs = async (): Promise<Organization[]> => {
+  const response = await fetch(`${ENDPOINT_URL}/api/public/orgs`, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to fetch organizations');
+  }
+
+  const data = await response.json();
+  return (data.organizations || []) as Organization[];
+};
+
+/**
+ * Reads the error message the public routes return. They answer with
+ * `{ message }` on a 400/429/503 -- the rate limit and the missing-contact
+ * errors in particular are worth showing verbatim, since they tell the
+ * visitor what to do next.
+ */
+const publicSubmissionError = async (response: Response, fallback: string) => {
+  const info = await response.json().catch(() => null);
+  return new Error(info?.message || fallback);
+};
+
+export const createPublicOpportunity = async (formData: FormData): Promise<Opportunity> => {
+  const response = await fetch(`${ENDPOINT_URL}/api/public/opps`, {
+    method: 'POST',
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw await publicSubmissionError(response, 'Failed to submit opportunity');
+  }
+
+  return response.json();
+};
+
+export const createPublicMultiOpportunity = async (formData: FormData): Promise<any> => {
+  const response = await fetch(`${ENDPOINT_URL}/api/public/multiopps`, {
+    method: 'POST',
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw await publicSubmissionError(response, 'Failed to submit opportunity');
   }
 
   return response.json();

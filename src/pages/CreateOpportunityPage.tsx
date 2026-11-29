@@ -133,11 +133,22 @@ const transformOpportunityFromBackend = (opp: any): Opportunity | MultiOpp => {
 
 
 interface CreateOpportunityPageProps {
-  currentUser: any;
+  /** Absent in publicMode: a nonprofit posting from the homepage has no account. */
+  currentUser?: any;
   organizations: Organization[];
-  opportunities: Opportunity[];
-  allOpps: (Opportunity | MultiOpp)[];
-  setAllOpps: (allOpps: (Opportunity | MultiOpp)[] | ((prev: (Opportunity | MultiOpp)[]) => (Opportunity | MultiOpp)[])) => void;
+  opportunities?: Opportunity[];
+  allOpps?: (Opportunity | MultiOpp)[];
+  setAllOpps?: (allOpps: (Opportunity | MultiOpp)[] | ((prev: (Opportunity | MultiOpp)[]) => (Opportunity | MultiOpp)[])) => void;
+  /**
+   * Renders the no-account version used by /post-opportunity.
+   *
+   * Same form, with three differences: contact fields are collected and
+   * required (there is no account to read them off), the submission goes to the
+   * public API routes, and the host organization is not asked for -- the
+   * backend files every public submission under CampusCares, unapproved, so a
+   * picker here would be a control that does nothing.
+   */
+  publicMode?: boolean;
   // setOpportunities: (
   //   opportunities: Opportunity[] | ((prev: Opportunity[]) => Opportunity[])
   // ) => void;
@@ -150,11 +161,19 @@ const CreateOpportunityPage: React.FC<CreateOpportunityPageProps> = ({
   setAllOpps,
   allOpps,
   opportunities,
+  publicMode = false,
   // setOpportunities,
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
+
+  // A public submitter is never an admin, whatever currentUser happens to hold.
+  const isAdmin = !publicMode && Boolean(currentUser?.admin);
+  // Where "Cancel" and the back link go: a public visitor has no feed to
+  // return to, so they go back to the marketing home page.
+  const exitPath = publicMode ? '/' : '/opportunities';
+  const exitLabel = publicMode ? 'Back to Home' : 'Back to Opportunities';
 
   const clonedOpportunityData = location.state?.clonedOpportunityData;
 
@@ -177,7 +196,14 @@ const CreateOpportunityPage: React.FC<CreateOpportunityPageProps> = ({
     // New fields for private events and visibility (list of org ids)
     isPrivate: clonedOpportunityData?.isPrivate || false,
     visibility: clonedOpportunityData?.visibility || [] as number[],
-    allow_carpool: clonedOpportunityData?.allow_carpool || false
+    allow_carpool: clonedOpportunityData?.allow_carpool || false,
+
+    // publicMode only: who to contact about this submission. Ignored by the
+    // authenticated route, which takes the host from the signed-in user.
+    submitter_org: '',
+    submitter_name: '',
+    submitter_email: '',
+    submitter_phone: '',
   });
 
   // set isPrivate and visibility if cloning a private event for form UI
@@ -339,16 +365,31 @@ const CreateOpportunityPage: React.FC<CreateOpportunityPageProps> = ({
       formData.tags.forEach((tag: string) => {
         formDataToSend.append('tags', tag);
       });
-      formDataToSend.append('date', formatDateTimeForBackend(formData.date, formData.time));
+      // A recurring public submission carries its times in days_of_week, and
+      // the public route has no use for a top-level date; the authenticated
+      // route still expects one either way.
+      if (!publicMode || !isRecurring) {
+        formDataToSend.append('date', formatDateTimeForBackend(formData.date, formData.time));
+      }
       formDataToSend.append('duration', formData.duration.toString());
       formDataToSend.append('total_slots', formData.total_slots.toString());
       formDataToSend.append('nonprofit', formData.nonprofit);
-      formDataToSend.append('host_org_id', formData.host_org_id);
-      formDataToSend.append('host_user_id', currentUser.id.toString());
       formDataToSend.append('address', formData.address);
       formDataToSend.append('allow_carpool', formData.allow_carpool)
-      formDataToSend.append('points', formData.duration.toString());
-      formDataToSend.append('approved', currentUser.admin ? 'true' : 'false');
+
+      if (publicMode) {
+        // The public routes decide the host org/user and force approved=false,
+        // so the only thing to send is who to contact about the submission.
+        formDataToSend.append('submitter_org', formData.submitter_org.trim());
+        formDataToSend.append('submitter_name', formData.submitter_name.trim());
+        formDataToSend.append('submitter_email', formData.submitter_email.trim());
+        formDataToSend.append('submitter_phone', formData.submitter_phone.trim());
+      } else {
+        formDataToSend.append('host_org_id', formData.host_org_id);
+        formDataToSend.append('host_user_id', currentUser.id.toString());
+        formDataToSend.append('points', formData.duration.toString());
+        formDataToSend.append('approved', isAdmin ? 'true' : 'false');
+      }
 
       // Add redirect URL if provided
       if (formData.redirect_url.trim()) {
@@ -381,10 +422,24 @@ const CreateOpportunityPage: React.FC<CreateOpportunityPageProps> = ({
       }
 
       // Make the API call
-      const newOpp = isRecurring
-        ? await api.createMultiOpportunity(formDataToSend)
-        : await api.createOpportunity(formDataToSend);
+      const newOpp = publicMode
+        ? isRecurring
+          ? await api.createPublicMultiOpportunity(formDataToSend)
+          : await api.createPublicOpportunity(formDataToSend)
+        : isRecurring
+          ? await api.createMultiOpportunity(formDataToSend)
+          : await api.createOpportunity(formDataToSend);
       // console.log('Created opportunity (raw):', newOpp);
+
+      if (publicMode) {
+        // Nothing to merge into local state: the submission is unapproved, so
+        // it is not in any list this visitor can see. Just confirm and leave.
+        setSuccess(true);
+        setTimeout(() => {
+          navigate('/');
+        }, 5000);
+        return;
+      }
 
       // Transform the opportunity to match the frontend format
       const rawOpp = isRecurring ? newOpp.multiopp : newOpp;
@@ -393,14 +448,14 @@ const CreateOpportunityPage: React.FC<CreateOpportunityPageProps> = ({
 
       const isSingleOpp = !isRecurring;
 
-      if (currentUser.admin) {
+      if (isAdmin) {
         const approvedOpp = { ...transformedOpp, approved: true };
 
         if (isSingleOpp) {
           // setOpportunities((prev) => [approvedOpp as Opportunity, ...prev]);
         }
 
-        setAllOpps((prev) => {
+        setAllOpps?.((prev) => {
           const updated = [approvedOpp, ...prev];
           return updated;
         });
@@ -461,19 +516,42 @@ const CreateOpportunityPage: React.FC<CreateOpportunityPageProps> = ({
   return (
     <div className="max-w-4xl mx-auto p-6">
       <div className="bg-white rounded-2xl shadow-lg p-8">
-        <div className="flex items-center justify-between mb-8">
-          <h1 className="text-3xl font-bold text-gray-800">Create New Opportunity</h1>
+        <div className="flex items-center justify-between mb-2">
+          <h1 className="text-3xl font-bold text-gray-800">
+            {publicMode ? 'Post an Opportunity' : 'Create New Opportunity'}
+          </h1>
           <button
-            onClick={() => navigate('/opportunities')}
-            className="text-gray-600 hover:text-gray-800 transition-colors"
+            onClick={() => navigate(exitPath)}
+            className="text-gray-600 hover:text-gray-800 transition-colors whitespace-nowrap"
           >
-            ← Back to Opportunities
+            ← {exitLabel}
           </button>
         </div>
 
+        {publicMode ? (
+          <p className="text-gray-600 mb-8">
+            Tell us about the volunteer opportunity your organization needs help with. No account
+            needed — our team reviews every submission before it goes out to students, and we will
+            reach out using the contact details below.
+          </p>
+        ) : (
+          <div className="mb-6" />
+        )}
+
         {success && (
           <div className="mb-6 p-4 bg-green-100 border border-green-400 text-green-700 rounded-lg">
-            Opportunity created successfully! Redirecting...
+            {publicMode ? (
+              <>
+                <p className="font-semibold">Thank you — your opportunity has been submitted!</p>
+                <p className="text-sm mt-1">
+                  Our team will review it and get in touch at{' '}
+                  {formData.submitter_email.trim() || 'the email you provided'}. Taking you back to
+                  the home page...
+                </p>
+              </>
+            ) : (
+              'Opportunity created successfully! Redirecting...'
+            )}
           </div>
         )}
 
@@ -484,6 +562,79 @@ const CreateOpportunityPage: React.FC<CreateOpportunityPageProps> = ({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
+          {publicMode && (
+            <div className="bg-gray-50 border rounded-lg p-4">
+              <h2 className="text-lg font-semibold text-gray-800">Your Organization</h2>
+              <p className="text-sm text-gray-600 mt-1 mb-4">
+                So we know who to contact about this event. This is not shown to students.
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Organization Name *
+                  </label>
+                  <input
+                    type="text"
+                    name="submitter_org"
+                    value={formData.submitter_org}
+                    onChange={handleInputChange}
+                    required
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-cornell-red focus:border-transparent"
+                    placeholder="e.g. Ithaca Community Food Bank"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Your Name *
+                  </label>
+                  <input
+                    type="text"
+                    name="submitter_name"
+                    value={formData.submitter_name}
+                    onChange={handleInputChange}
+                    required
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-cornell-red focus:border-transparent"
+                    placeholder="Full name"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Your Email *
+                  </label>
+                  <input
+                    type="email"
+                    name="submitter_email"
+                    value={formData.submitter_email}
+                    onChange={handleInputChange}
+                    required
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-cornell-red focus:border-transparent"
+                    placeholder="you@organization.org"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Phone Number (Optional)
+                  </label>
+                  <input
+                    type="tel"
+                    name="submitter_phone"
+                    value={formData.submitter_phone}
+                    onChange={handleInputChange}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-cornell-red focus:border-transparent"
+                    placeholder="(607) 555-0100"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {publicMode && (
+            <h2 className="text-lg font-semibold text-gray-800 pt-2">Event Details</h2>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -517,6 +668,12 @@ const CreateOpportunityPage: React.FC<CreateOpportunityPageProps> = ({
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Nonprofit Name (Optional)
               </label>
+              {publicMode && (
+                <p className="text-xs text-gray-500 mb-2">
+                  The name students will see on the event. Leave blank to use your organization
+                  name above.
+                </p>
+              )}
               <input
                 type="text"
                 name="nonprofit"
@@ -527,25 +684,32 @@ const CreateOpportunityPage: React.FC<CreateOpportunityPageProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Host Organization *
-              </label>
-              <select
-                name="host_org_id"
-                value={formData.host_org_id}
-                onChange={handleInputChange}
-                required
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-cornell-red focus:border-transparent"
-              >
-                <option value="">Select an organization</option>
-                {organizations.map((org) => (
-                  <option key={org.id} value={org.id}>
-                    {org.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/*
+              * Left out of publicMode: the backend hosts every public
+              * submission under CampusCares, so asking a nonprofit to pick a
+              * student organization here would be a field that changes nothing.
+              */}
+            {!publicMode && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Host Organization *
+                </label>
+                <select
+                  name="host_org_id"
+                  value={formData.host_org_id}
+                  onChange={handleInputChange}
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-cornell-red focus:border-transparent"
+                >
+                  <option value="">Select an organization</option>
+                  {organizations.map((org) => (
+                    <option key={org.id} value={org.id}>
+                      {org.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -628,7 +792,7 @@ const CreateOpportunityPage: React.FC<CreateOpportunityPageProps> = ({
             </select>
             <p className="text-xs text-gray-500 mt-1">Hold Ctrl/Cmd to select multiple causes</p>
           </div> */}
-          {(currentUser.admin) && (
+          {(isAdmin || publicMode) && (
             <>
               <div className="pt-6 border-t mt-6">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -936,17 +1100,23 @@ const CreateOpportunityPage: React.FC<CreateOpportunityPageProps> = ({
           <div className="flex justify-end space-x-4 pt-6">
             <button
               type="button"
-              onClick={() => navigate('/opportunities')}
+              onClick={() => navigate(exitPath)}
               className="px-6 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || success}
               className="px-6 py-2 bg-cornell-red text-white rounded-lg hover:bg-red-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSubmitting ? 'Creating...' : 'Create Opportunity'}
+              {publicMode
+                ? isSubmitting
+                  ? 'Submitting...'
+                  : 'Submit Opportunity'
+                : isSubmitting
+                  ? 'Creating...'
+                  : 'Create Opportunity'}
             </button>
           </div>
         </form>
