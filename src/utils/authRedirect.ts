@@ -21,6 +21,17 @@ export const AUTH_ROUTES = new Set([
   // visitor legitimately sits, so it is not a destination to return to after
   // signing in -- a nonprofit submitting an event never signs in at all.
   '/post-opportunity',
+  /*
+   * The two pages an email-link sign-in passes through. They have to be here:
+   * redirectAfterSignIn only moves a user off a route in this set, so without
+   * them someone who signed in by link stayed on /finish-sign-in while
+   * currentUser went from null to set -- which swaps AuthFlow for AppRouter,
+   * and AppRouter has no such route. The result was a blank page and
+   * "No routes matched location" in the console, at the end of an otherwise
+   * successful sign-in.
+   */
+  '/finish-sign-in',
+  '/request-access',
 ]);
 
 export const DEFAULT_REDIRECT_PATH = '/opportunities';

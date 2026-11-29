@@ -191,3 +191,25 @@ describe('capturing the URL the app was opened at', () => {
     expect(resolveRedirectPath(null, consumeIntendedPath())).toBe('/opportunity/583');
   });
 });
+
+describe('routes an email-link sign-in passes through', () => {
+  it('treats the link landing page as somewhere to redirect away from', () => {
+    /*
+     * redirectAfterSignIn only moves a user off a route in AUTH_ROUTES. Left
+     * out, /finish-sign-in stranded a successful email-link sign-in:
+     * currentUser flips from null to set, AuthFlow is swapped for AppRouter,
+     * and AppRouter has no such route -- a blank page and "No routes matched
+     * location" right at the end of signing in.
+     */
+    expect(AUTH_ROUTES.has('/finish-sign-in')).toBe(true);
+    expect(AUTH_ROUTES.has('/request-access')).toBe(true);
+  });
+
+  it('does not send a user back to them after signing in', () => {
+    // They are steps in the flow, never a destination.
+    expect(resolveRedirectPath({ from: { pathname: '/finish-sign-in' } })).toBe(
+      DEFAULT_REDIRECT_PATH
+    );
+    expect(resolveRedirectPath(null, '/request-access')).toBe(DEFAULT_REDIRECT_PATH);
+  });
+});

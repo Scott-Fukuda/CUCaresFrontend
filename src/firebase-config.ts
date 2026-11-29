@@ -140,8 +140,14 @@ export const signInWithGoogle = async (): Promise<FirebaseUser> => {
     const result = await signInWithPopup(auth, provider);
     const user = result.user;
 
-    console.log("Firebase user:", user);
-    console.log("photoURL:", user.photoURL);
+    /*
+     * The user object is deliberately not logged. It carries accessToken and
+     * refreshToken: the first is a bearer credential good for an hour, the
+     * second mints new ones more or less indefinitely. Console output gets
+     * screenshotted, screen-shared, pasted into chats and swept up by
+     * extensions and session-replay tools, so logging it hands out the
+     * account to anyone who sees the console.
+     */
 
     // Convert Firebase User to our FirebaseUser interface
     const firebaseUser: FirebaseUser = {
@@ -261,6 +267,23 @@ export const sendSignInLink = async (email: string): Promise<void> => {
     }
     if (error.code === 'auth/too-many-requests') {
       throw new Error('Too many attempts. Please wait a few minutes and try again.');
+    }
+    if (error.code === 'auth/unauthorized-continue-uri') {
+      /*
+       * The link's continue URL points at a domain Firebase does not know, so
+       * it refuses to send it. This is the Authorized domains list under
+       * Authentication -> Settings, which is a different list from the OAuth
+       * config Google sign-in uses -- which is why Google can keep working
+       * while this fails, and why the generic message sent whoever was
+       * debugging it to the wrong settings page.
+       */
+      console.error(
+        `Add ${window.location.hostname} to Firebase Authentication > Settings > Authorized domains.`,
+        error
+      );
+      throw new Error(
+        'Email sign-in is not available on this domain yet. Please contact ejm376@cornell.edu.'
+      );
     }
     console.error('Failed to send sign-in link:', error);
     throw new Error('Could not send the sign-in link. Please try again.');
