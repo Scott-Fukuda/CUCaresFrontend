@@ -15,14 +15,15 @@ const TEAM_SECTIONS: { team: MemberTeam; subteam?: MemberSubteam; heading: strin
 
 const isChief = (member: Member) => member.role.trim().startsWith('Chief');
 
-// Names that sit at the front of their subteam's non-Chief run, in this order.
-// Elisa runs engineering day to day, so she follows the CTO rather than falling
-// in with the rest of the developers.
-const PINNED_AFTER_CHIEFS = ['Elisa Pan'];
+// Names pulled to the front of their own tier, ahead of the roster order that
+// would otherwise apply. Ezra leads the org, so he opens Development rather than
+// sitting third among its Chiefs; Elisa runs engineering day to day, so she
+// follows the CTO instead of falling in with the rest of the developers.
+const PINNED_FIRST = ['Ezra Min', 'Elisa Pan'];
 
 /**
- * Members of one section: Chief roles first, then any pinned names, then
- * everyone else in roster order. Sorting a copy keeps `ourTeam` untouched.
+ * Members of one section: Chief roles first, then pinned names ahead of their
+ * peers, then roster order. Sorting a copy keeps `ourTeam` untouched.
  */
 const membersOf = (team: MemberTeam, subteam: MemberSubteam | undefined, all: Member[]) =>
   all
@@ -32,8 +33,8 @@ const membersOf = (team: MemberTeam, subteam: MemberSubteam | undefined, all: Me
       const chief = Number(isChief(b.member)) - Number(isChief(a.member));
       if (chief !== 0) return chief;
       const rank = (m: Member) => {
-        const i = PINNED_AFTER_CHIEFS.indexOf(m.name);
-        return i === -1 ? PINNED_AFTER_CHIEFS.length : i;
+        const i = PINNED_FIRST.indexOf(m.name);
+        return i === -1 ? PINNED_FIRST.length : i;
       };
       const pinned = rank(a.member) - rank(b.member);
       if (pinned !== 0) return pinned;
