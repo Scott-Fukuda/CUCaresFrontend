@@ -17,10 +17,10 @@ import MissionQuote from '../components/MissionQuote';
 import { upload } from '@testing-library/user-event/dist/upload';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAllUsers } from '../hooks/useAllUsers';
 
 interface OpportunityDetailPageProps {
   opportunities: Opportunity[];
-  students: User[];
   signups: SignUp[];
   currentUser: User;
   handleSignUp: (opportunityId: number) => void;
@@ -84,7 +84,6 @@ const OpportunityDetailPage: React.FC<OpportunityDetailPageProps> = (props) => {
 const OpportunityDetailContent: React.FC<OpportunityDetailContentProps> = ({
   opportunity,
   opportunities,
-  students,
   signups,
   currentUser,
   handleSignUp,
@@ -94,6 +93,8 @@ const OpportunityDetailContent: React.FC<OpportunityDetailContentProps> = ({
   allTimeMyOpps,
   // setOpportunities,
 }) => {
+  // Backs the attendee and host pickers, which search across all users.
+  const { allUsers: students } = useAllUsers();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -658,14 +659,14 @@ const OpportunityDetailContent: React.FC<OpportunityDetailContentProps> = ({
     <div>
       <div className="relative mb-8 rounded-2xl overflow-hidden">
         <img
-          src={opportunity.imageUrl || '/backup.jpeg'}
+          src={opportunity.imageUrl || '/backup.webp'}
           alt={opportunity.name}
           className="w-full h-64 md:h-80 object-cover"
           onError={(e) => {
             // Fallback to backup image if the main image fails to load
             const target = e.target as HTMLImageElement;
-            if (target.src !== '/backup.jpeg') {
-              target.src = '/backup.jpeg';
+            if (target.src !== '/backup.webp') {
+              target.src = '/backup.webp';
             }
           }}
         />
@@ -791,13 +792,13 @@ const OpportunityDetailContent: React.FC<OpportunityDetailContentProps> = ({
                   {/* Current Image Preview */}
                   <div className="relative">
                     <img
-                      src={imagePreview || opportunity.imageUrl || '/backup.jpeg'}
+                      src={imagePreview || opportunity.imageUrl || '/backup.webp'}
                       alt="Event preview"
                       className="w-full h-48 object-cover rounded-lg border border-gray-300"
                       onError={(e) => {
                         const target = e.target as HTMLImageElement;
-                        if (target.src !== '/backup.jpeg') {
-                          target.src = '/backup.jpeg';
+                        if (target.src !== '/backup.webp') {
+                          target.src = '/backup.webp';
                         }
                       }}
                     />
@@ -1596,7 +1597,7 @@ const ClockIcon = () => (
     />
   </svg>
 );
-const UsersIcon = () => <img src="/icons/groups-icon.png" alt="Groups" className="h-6 w-6" />;
+const UsersIcon = () => <img src="/icons/groups-icon.webp" alt="Groups" className="h-6 w-6" />;
 const StarIcon = () => (
   <svg
     xmlns="http://www.w3.org/2000/svg"

@@ -37,7 +37,7 @@ const PeopleIcon: React.FC<{ className?: string }> = ({ className }) => (
 );
 
 const TrophyIcon: React.FC<{ className?: string }> = ({ className }) => (
-  <img src="/icons/points-icon.png" alt="Points" className={className || 'h-5 w-5'} />
+  <img src="/icons/points-icon.webp" alt="Points" className={className || 'h-5 w-5'} />
 );
 
 const OpportunityCard: React.FC<OpportunityCardProps> = ({
@@ -232,13 +232,15 @@ const OpportunityCard: React.FC<OpportunityCardProps> = ({
   return (
     <div onClick={handleCardClick} className="opportunity-card">
       <img
-        src={opportunity.imageUrl || '/backup.jpeg'}
+        src={opportunity.imageUrl || '/backup.webp'}
         alt={opportunity.name}
+        loading="lazy"
+        decoding="async"
         className="opportunity-card__image"
         onError={(e) => {
           const target = e.target as HTMLImageElement;
-          if (target.src !== '/backup.jpeg') {
-            target.src = '/backup.jpeg';
+          if (target.src !== '/backup.webp') {
+            target.src = '/backup.webp';
           }
         }}
       />

@@ -2,9 +2,9 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { User, Organization, FriendshipsResponse, Opportunity } from '../types';
 import { useNavigate } from 'react-router-dom';
 import { getProfilePictureUrl } from '../api';
+import { useAllUsers } from '../hooks/useAllUsers';
 
 interface SearchBarProps {
-  allUsers: User[];
   allOrgs: Organization[];
   opportunities: Opportunity[];
   currentUser: User;
@@ -32,7 +32,6 @@ const SearchIcon: React.FC<{ className?: string }> = ({ className }) => (
 );
 
 const SearchBar: React.FC<SearchBarProps> = ({
-  allUsers,
   allOrgs,
   opportunities,
   currentUser,
@@ -47,6 +46,18 @@ const SearchBar: React.FC<SearchBarProps> = ({
   const [isFocused, setIsFocused] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
   const RESULTS_LIMIT = 3;
+
+  /*
+   * People search is the only thing on a normal page that wants every user, and
+   * the search box sits in the header of every page — so fetching for it up
+   * front meant downloading the entire user table on every sign-in whether or
+   * not anyone ever searched.
+   *
+   * The flag latches rather than tracking focus, so the list survives the box
+   * being blurred and refocused instead of being re-requested.
+   */
+  const [searchUsed, setSearchUsed] = useState(false);
+  const { allUsers } = useAllUsers(searchUsed);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -119,7 +130,10 @@ const SearchBar: React.FC<SearchBarProps> = ({
           placeholder="Search students, orgs & opportunities..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          onFocus={() => setIsFocused(true)}
+          onFocus={() => {
+            setIsFocused(true);
+            setSearchUsed(true);
+          }}
           className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cornell-red focus:outline-none transition"
         />
       </div>

@@ -35,28 +35,28 @@ export const initialBadges: Badge[] = [
     id: 'first-volunteer',
     name: 'First Step',
     description: 'Signed up for your first opportunity!',
-    icon: '/badges/first-volunteer.png',
+    icon: '/badges/first-volunteer.webp',
     threshold: (d) => d.signUpCount >= 1,
   },
   {
     id: 'point-novice',
     name: 'Point Novice',
     description: 'Earned over 20 points.',
-    icon: '/badges/point-novice.png',
+    icon: '/badges/point-novice.webp',
     threshold: (d) => d.points > 20,
   },
   {
     id: 'point-adept',
     name: 'Point Adept',
     description: 'Earned over 50 points.',
-    icon: '/badges/point-adept.png',
+    icon: '/badges/point-adept.webp',
     threshold: (d) => d.points > 50,
   },
   {
     id: 'point-master',
     name: 'Point Master',
     description: 'Earned over 100 points.',
-    icon: '/badges/point-master.png',
+    icon: '/badges/point-master.webp',
     threshold: (d) => d.points > 100,
   },
   {
@@ -70,42 +70,42 @@ export const initialBadges: Badge[] = [
     id: 'community-pillar',
     name: 'Community Pillar',
     description: 'Signed up for 5+ opportunities.',
-    icon: '/badges/community-pillar.png',
+    icon: '/badges/community-pillar.webp',
     threshold: (d) => d.signUpCount >= 5,
   },
   {
     id: 'social-butterfly',
     name: 'Social Butterfly',
     description: 'Made 3+ friends.',
-    icon: '/badges/social-butterfly.png',
+    icon: '/badges/social-butterfly.webp',
     threshold: (d) => d.friendsCount >= 3,
   },
   {
     id: 'networker',
     name: 'Super Networker',
     description: 'Made 5+ friends.',
-    icon: '/badges/networker.png',
+    icon: '/badges/networker.webp',
     threshold: (d) => d.friendsCount >= 5,
   },
   {
     id: 'eco-warrior',
     name: 'Eco Warrior',
     description: 'Volunteered for 2+ environmental events.',
-    icon: '/badges/eco-warrior.png',
+    icon: '/badges/eco-warrior.webp',
     threshold: (d) => countSignupsForCause('Environment & Sustainability', d) >= 2,
   },
   {
     id: 'community-champion',
     name: 'Hunger Hero',
     description: 'Volunteered for 2+ food security events.',
-    icon: '/badges/community-champion.png',
+    icon: '/badges/community-champion.webp',
     threshold: (d) => countSignupsForCause('Food Security and Hunger Relief', d) >= 2,
   },
   {
     id: 'top-ten',
     name: 'Top Ten',
     description: 'Ranked top ten on leaderboard.',
-    icon: '/badges/top-ten.png',
+    icon: '/badges/top-ten.webp',
     threshold: (d) => findRank(d) <= 10,
   },
 ];
@@ -114,7 +114,7 @@ export const ourTeam: Member[] = [
  {
     id: 14,
     name: 'Ailin Chen',
-    picture: './team_pic/ailin.png',
+    picture: './team_pic/ailin.webp',
     hometown: 'Bay Area, CA',
     study: 'ILR \'27',
     campusOrgs: ['AAIV', 'Cornell Political Union', 'Prep'],
@@ -126,7 +126,7 @@ export const ourTeam: Member[] = [
   {
     id: 283,
     name: 'Alex Del Rosario',
-    picture: './team_pic/alex.jpeg',
+    picture: './team_pic/alex.webp',
     hometown: 'Queens, NY',
     study: 'ILR \'28',
     campusOrgs: ['PAD', 'CIPEC', 'ACLU', 'CFA', 'Cornell Catholic'],
@@ -138,7 +138,7 @@ export const ourTeam: Member[] = [
   {
     id: 93,
     name: 'Arianna Hsu',
-    picture: './team_pic/arianna.jpg',
+    picture: './team_pic/arianna.webp',
     hometown: 'Bay Area, CA',
     study: 'ISST \'28',
     campusOrgs: ['Cru', 'Hack4Impact'],
@@ -149,7 +149,7 @@ export const ourTeam: Member[] = [
   {
     id: 3,
     name: 'Benjamin Chen',
-    picture: './team_pic/ben.png',
+    picture: './team_pic/ben.webp',
     hometown: 'Long Beach, CA',
     study: 'Bio \'27',
     campusOrgs: ['TASA', 'KDSAP', 'HEART'],
@@ -162,7 +162,7 @@ export const ourTeam: Member[] = [
   {
     id: 276,
     name: 'Elisa Pan',
-    picture: './team_pic/elisa.jpeg',
+    picture: './team_pic/elisa.webp',
     hometown: 'Bay Area, CA',
     study: 'CS \'28',
     campusOrgs: ['Cru', 'WICC'],
@@ -174,7 +174,7 @@ export const ourTeam: Member[] = [
   {
     id: 2,
     name: 'Ezra Min',
-    picture: './team_pic/ezra.jpeg',
+    picture: './team_pic/ezra.webp',
     hometown: 'Ann Arbor, MI',
     study: 'ILR \'28',
     campusOrgs: ['Cru', 'Club Hockey', 'SEGC', '180DC'],
@@ -187,7 +187,7 @@ export const ourTeam: Member[] = [
   {
     id: 129,
     name: 'Grace Matsuoka',
-    picture: './team_pic/grace.jpeg',
+    picture: './team_pic/grace.webp',
     hometown: 'Olympia, WA',
     study: 'CS \'28',
     campusOrgs: ['Cru', 'Hack4Impact'],
@@ -199,7 +199,7 @@ export const ourTeam: Member[] = [
   {
     id: 423,
     name: 'Juwon Byeon',
-    picture: './team_pic/juwon.png',
+    picture: './team_pic/juwon.webp',
     hometown: 'South Korea / USA',
     study: 'CS \'29',
     campusOrgs: ['Cru', 'WICC', 'Society of Women Engineers'],
@@ -212,7 +212,7 @@ export const ourTeam: Member[] = [
   {
     id: 168,
     name: 'Kate Shum',
-    picture: './team_pic/kate.png',
+    picture: './team_pic/kate.webp',
     hometown: 'Marlboro, NJ',
     study: 'CS \'28',
     campusOrgs: ['Bethany CCC'],
@@ -224,7 +224,7 @@ export const ourTeam: Member[] = [
   {
     id: 280,
     name: 'Kevin Levy',
-    picture: './team_pic/kevin.jpeg',
+    picture: './team_pic/kevin.webp',
     hometown: 'Baldwin, NY',
     study: 'ILR \'27',
     campusOrgs: ['Big Red Sports Network', 'Scheinman Conflict Resolution Club', 'ILR Black Student Union'],
@@ -237,7 +237,7 @@ export const ourTeam: Member[] = [
   {
     id: 12,
     name: 'Lee Brown',
-    picture: './team_pic/lee.png',
+    picture: './team_pic/lee.webp',
     hometown: 'Chapin, SC',
     study: 'ILR \'28',
     campusOrgs: ['Cornell Business Review', 'Cornell Votes', 'Housing and Res Life'],
@@ -247,7 +247,7 @@ export const ourTeam: Member[] = [
   {
     id: 106,
     name: 'Leslie Baker',
-    picture: './team_pic/leslie.png',
+    picture: './team_pic/leslie.webp',
     hometown: 'Franklin, MA',
     study: 'BME \'28',
     campusOrgs: ['Cru', 'Big Red Buddies', 'Perfect Pair', 'CU Empower', 'Society of Women Engineers'],
@@ -260,7 +260,7 @@ export const ourTeam: Member[] = [
   {
     id: 427,
     name: 'Mikayla Thomas',
-    picture: './team_pic/mikayla.jpg',
+    picture: './team_pic/mikayla.webp',
     hometown: 'Westchester, NY',
     study: 'HD \'28',
     campusOrgs: ['Consulting @ Cornell', 'Medium Design Collective', 'Cornell Club Swim'],
@@ -271,7 +271,7 @@ export const ourTeam: Member[] = [
   {
     id: 220,
     name: 'Reem Nasrallah',
-    picture: './team_pic/reem.jpeg',
+    picture: './team_pic/reem.webp',
     hometown: 'Queens, New York City',
     study: 'ILR \'28',
     campusOrgs: ['The Cornell Daily Sun', 'Class Councils', 'Melodramatics'],
@@ -282,7 +282,7 @@ export const ourTeam: Member[] = [
   {
     id: 142,
     name: 'Riley Smith',
-    picture: './team_pic/riley.png',
+    picture: './team_pic/riley.webp',
     hometown: 'Buffalo, New York',
     study: 'ILR \'28',
     campusOrgs: ['Outdoor Odyssey Guide', 'Tradition Fellow'],
@@ -295,7 +295,7 @@ export const ourTeam: Member[] = [
   {
     id: 15,
     name: 'Scott Fukuda',
-    picture: './team_pic/scott.png',
+    picture: './team_pic/scott.webp',
     hometown: 'El Segundo, CA',
     study: 'CS \'28',
     campusOrgs: ['Cru', 'CUAir'],
@@ -307,7 +307,7 @@ export const ourTeam: Member[] = [
   {
     id: 384,
     name: 'Shelbey Malmgren',
-    picture: './team_pic/shelbey.JPG',
+    picture: './team_pic/shelbey.webp',
     hometown: 'Chicago, IL',
     study: 'CogSci & Gov \'28',
     campusOrgs: ['Cornell Women\'s Rugby', 'Global Impact Club'],
@@ -320,7 +320,7 @@ export const ourTeam: Member[] = [
   {
     id: 199,
     name: 'Tayten Han',
-    picture: './team_pic/tayten.JPG',
+    picture: './team_pic/tayten.webp',
     hometown: 'Simi Valley, CA',
     study: 'ILR \'28',
     campusOrgs: ['CULSR', 'M&A Club', 'Moot Court'],
@@ -332,7 +332,7 @@ export const ourTeam: Member[] = [
   {
     id: 17,
     name: 'William Mullins',
-    picture: './team_pic/will.png',
+    picture: './team_pic/will.webp',
     hometown: 'Kearny, NJ',
     study: 'ILR \'28',
     campusOrgs: ['Sports Business Society', 'Cru', 'Cornell American Cancer Society', 'Intramural Sports'],
@@ -345,7 +345,7 @@ export const ourTeam: Member[] = [
   {
     id: 58,
     name: 'Vincent Nguyen',
-    picture: './team_pic/vincent.jpeg',
+    picture: './team_pic/vincent.webp',
     hometown: 'Richmond, VA',
     study: 'CS \'28',
     campusOrgs: ['Cornell Webdev', 'Cornell Class Councils', 'Cornell Beef Cattle Club'],

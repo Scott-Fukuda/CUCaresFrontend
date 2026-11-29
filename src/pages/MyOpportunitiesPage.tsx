@@ -4,7 +4,6 @@ import OpportunityCard from '../components/OpportunityCard';
 
 interface MyOpportunitiesPageProps {
   opportunities: Opportunity[];
-  students: User[];
   allOrgs: Organization[];
   currentUser: User;
   handleSignUp: (opportunityId: number) => void;
@@ -23,7 +22,6 @@ interface MyOpportunitiesPageProps {
 
 const MyOpportunitiesPage: React.FC<MyOpportunitiesPageProps> = ({
   opportunities,
-  students,
   allOrgs,
   currentUser,
   handleSignUp,
@@ -302,8 +300,11 @@ const MyOpportunitiesPage: React.FC<MyOpportunitiesPageProps> = ({
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {pastRegisteredOpportunities.map((opp) => {
-                const signedUpStudents = students.filter((student) =>
-                  opp.involved_users?.some((user) => user.id === student.id && user.registered)
+                // `involved_users` is the source for this either way; the
+                // global user list only narrowed it to people who happened to
+                // be loaded.
+                const signedUpStudents = (opp.involved_users ?? []).filter(
+                  (user) => user.registered
                 );
                 const isUserSignedUp = currentUserSignupsSet.has(opp.id);
 

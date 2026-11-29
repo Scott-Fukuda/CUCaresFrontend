@@ -20,7 +20,7 @@ const Sidebar: React.FC<SidebarProps> = ({ toggleSideBar, setToggleSideBar, curr
           style={{ fill: '#cf1c25', cursor: 'pointer', width: '20px' }}
           onClick={() => setToggleSideBar(false)}
         />
-        <img src="/logo.png" alt="CampusCares Logo" className="h-11 w-12 object-contain" />
+        <img src="/logo.webp" alt="CampusCares Logo" className="h-11 w-12 object-contain" />
       </div>
       <div className="nav">
         <div

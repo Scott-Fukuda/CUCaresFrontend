@@ -20,7 +20,7 @@ const HomeHeader = () => {
             <div className="homeheader">
                 <div className="left-nav">
                     <img
-                        src="/logo.png"
+                        src="/logo.webp"
                         alt="CampusCares Logo"
                         className="logo"
                         onClick={() => {

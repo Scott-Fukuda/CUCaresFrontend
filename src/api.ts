@@ -198,8 +198,10 @@ export const getUserByEmail = async (email: string, token?: string): Promise<Use
         return null;
       }
 
-      const response: User = await res.json();
-      return response;
+      // Raw JSON used to be returned straight through here, so the signed-in
+      // user was the one User in the app whose `friendIds` and
+      // `organizationIds` were never populated.
+      return mapUserResponse(await res.json());
     }
 
     // --- Fallback: no token provided ---
@@ -216,31 +218,51 @@ export const getUserByEmail = async (email: string, token?: string): Promise<Use
 };
 
 // Get detailed user data for a specific user
-export const getUser = async (id: number): Promise<User> => {
-  const response = await authenticatedRequest(`/users/${id}`);
-  return {
-    id: response.id,
-    name: response.name,
-    email: response.email,
-    profile_image: response.profile_image,
-    interests: response.interests || [],
-    friendIds: response.friends || [],
-    organizationIds: (response.organizations || []).map((org: any) => org.id) || [],
-    admin: response.admin || false,
-    gender: response.gender,
-    graduationYear: response.graduation_year,
-    academicLevel: response.academic_level,
-    major: response.major,
-    birthday: response.birthday,
-    points: response.points || 0,
-    registration_date: response.registration_date,
-    phone: response.phone,
-    car_seats: response.car_seats || 0,
-    carpool_waiver_signed: response.carpool_waiver_signed || false,
-    subscribed: response.subscribed,
-    heard_about: response.heard_about || ''
-  };
-};
+/**
+ * Turns a backend user payload into the shape the app uses.
+ *
+ * The backend sends `friends` and `organizations` (objects); the app wants
+ * `friendIds` and `organizationIds`. Anything that returns a user has to go
+ * through here — `getUserByEmail` used to skip it and hand back the raw JSON,
+ * which left `currentUser.friendIds` undefined for the whole session.
+ */
+export const mapUserResponse = (response: any): User => ({
+  id: response.id,
+  name: response.name,
+  email: response.email,
+  profile_image: response.profile_image,
+  interests: response.interests || [],
+  // An empty array is truthy, so these have to test for presence rather than
+  // fall through with `||` — otherwise a payload carrying `friends: []` would
+  // never reach the `friendIds` spelling behind it.
+  friendIds: Array.isArray(response.friends)
+    ? response.friends
+    : Array.isArray(response.friendIds)
+      ? response.friendIds
+      : [],
+  organizationIds: Array.isArray(response.organizations)
+    ? response.organizations.map((org: any) => org.id)
+    : Array.isArray(response.organizationIds)
+      ? response.organizationIds
+      : [],
+  admin: response.admin || false,
+  bio: response.bio || '',
+  gender: response.gender,
+  graduationYear: response.graduation_year ?? response.graduationYear,
+  academicLevel: response.academic_level ?? response.academicLevel,
+  major: response.major,
+  birthday: response.birthday,
+  points: response.points || 0,
+  registration_date: response.registration_date,
+  phone: response.phone,
+  car_seats: response.car_seats || 0,
+  carpool_waiver_signed: response.carpool_waiver_signed || false,
+  subscribed: response.subscribed,
+  heard_about: response.heard_about || '',
+});
+
+export const getUser = async (id: number): Promise<User> =>
+  mapUserResponse(await authenticatedRequest(`/users/${id}`));
 export const updateUser = (id: number, data: object): Promise<User> => {
 
   return authenticatedRequest(`/users/${id}`, {
@@ -589,6 +611,58 @@ export const verifyFirebaseToken = async (token: string) => {
       throw new Error(responseData.message || 'Authentication failed. Please try again.');
     }
   }
+};
+
+/**
+ * What signing in resolved to, in one round trip instead of three.
+ *
+ * `verifyFirebaseToken`, `checkUserExists` and `getUserByEmail` used to run in
+ * series, each waiting on the one before it, so the spinner lasted three times
+ * the latency to the backend for no reason: none of the three needs the
+ * previous one's answer to be *sent*, only to be interpreted. Firing them
+ * together and sorting out the replies here costs one round trip.
+ *
+ * The requests all carry the same token, so an invalid one is rejected by the
+ * backend on each of them independently — speculating on the other two can't
+ * leak anything a valid token wouldn't already have been given.
+ *
+ * If the backend ever grows a single endpoint that answers
+ * "is this token good, and who is it?", this is the one place to swap it in.
+ */
+export type SignInResolution =
+  | { status: 'authenticated'; user: User }
+  | { status: 'needs-registration' };
+
+export const resolveSignIn = async (
+  email: string,
+  token: string
+): Promise<SignInResolution> => {
+  const [verified, existence, fetchedUser] = await Promise.allSettled([
+    verifyFirebaseToken(token),
+    checkUserExists(email, token),
+    getUserByEmail(email, token),
+  ]);
+
+  // The token is the gate: if it didn't check out, nothing else matters and the
+  // caller gets the same rejection the serial version produced.
+  if (verified.status === 'rejected') throw verified.reason;
+  if (!verified.value?.success) throw new Error('Authentication failed. Please try again.');
+
+  if (fetchedUser.status === 'fulfilled' && fetchedUser.value) {
+    return { status: 'authenticated', user: fetchedUser.value };
+  }
+
+  // `getUserByEmail` swallows its failures and returns null, which is
+  // indistinguishable from "no such user". When the existence check disagrees,
+  // believe it and retry rather than sending an established user through
+  // registration a second time.
+  const exists = existence.status === 'fulfilled' && existence.value?.exists === true;
+  if (exists) {
+    const retried = await getUserByEmail(email, token);
+    if (retried) return { status: 'authenticated', user: retried };
+  }
+
+  return { status: 'needs-registration' };
 };
 
 export const unregisterForOrg = (data: { user_id: number; organization_id: number }) =>

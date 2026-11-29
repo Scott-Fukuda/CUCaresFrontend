@@ -110,12 +110,14 @@ const MultiOppCard: React.FC<MultiOppCardProps> = ({
       className="bg-white rounded-2xl shadow-lg overflow-hidden flex flex-col transition-transform hover:scale-[1.02] duration-300 cursor-pointer"
     >
       <img
-        src={multiopp.image || '/backup.jpeg'}
+        src={multiopp.image || '/backup.webp'}
         alt={multiopp.name}
+        loading="lazy"
+        decoding="async"
         className="w-full h-48 object-cover"
         onError={(e) => {
           const target = e.target as HTMLImageElement;
-          if (target.src !== '/backup.jpeg') target.src = '/backup.jpeg';
+          if (target.src !== '/backup.webp') target.src = '/backup.webp';
         }}
       />
 
@@ -257,7 +259,7 @@ const MultiOppCard: React.FC<MultiOppCardProps> = ({
                           className="w-6 h-6 flex-shrink-0 rounded-full border-2 border-white object-cover"
                           onError={(e) => {
                             const target = e.target as HTMLImageElement;
-                            if (target.src !== '/backup.jpeg') target.src = '/backup.jpeg';
+                            if (target.src !== '/backup.webp') target.src = '/backup.webp';
                           }}
                         />
                       ))}

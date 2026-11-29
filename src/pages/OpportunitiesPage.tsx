@@ -9,10 +9,10 @@ import MainFooter from '../components/MainFooter';
 import AnnouncementBanner from '../components/AnnouncementBanner';
 import { buildFeedItems } from '../utils/feed';
 import { rememberIntendedPath } from '../utils/authRedirect';
+import { OpportunityCardSkeletonGrid } from '../components/OpportunityCardSkeleton';
 
 interface OpportunitiesPageProps {
   opportunities: Opportunity[];
-  students: User[];
   signups: SignUp[];
   currentUser: User | null;
   handleSignUp?: (opportunityId: number) => void;
@@ -39,7 +39,6 @@ interface OpportunitiesPageProps {
 
 const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
   opportunities,
-  students,
   signups,
   currentUser,
   handleSignUp,
@@ -189,11 +188,15 @@ const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
         signedUpStudents = opp.involved_users.filter(
           (user: User) => user.registered === true || opp.host_id === user.id
         );
-      } else {
-        const opportunitySignups = signups.filter((s) => s.opportunityId === opp.id);
-        signedUpStudents = students.filter((student) =>
-          opportunitySignups.some((s) => s.userId === student.id)
-        );
+      } else if (
+        currentUser &&
+        signups.some((s) => s.opportunityId === opp.id && s.userId === currentUser.id)
+      ) {
+        // `signups` only ever holds the current user's own optimistic entries,
+        // added the moment they sign up and replaced by `involved_users` once
+        // the refetch lands — so this never resolved to anyone else, and did
+        // not need the global user list to find them.
+        signedUpStudents = [currentUser];
       }
       const isUserSignedUp = currentUser && currentUserSignupsSet ? (
         opp.involved_users
@@ -219,7 +222,7 @@ const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
         />
       );
     },
-    [signups, students, currentUser, currentUserSignupsSet, handleSignUp, handleUnSignUp, allOrgs, showPopup]
+    [signups, currentUser, currentUserSignupsSet, handleSignUp, handleUnSignUp, allOrgs, showPopup]
   );
 
   return (
@@ -281,6 +284,7 @@ const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
 
       {/* Opportunities Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        {oppsLoading && feedItems.length === 0 && <OpportunityCardSkeletonGrid />}
         {feedItems.map((item) => {
           if (item.kind === 'multiopp') {
             return (
@@ -313,9 +317,7 @@ const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
         renderCard={renderOpportunityCard}
       />
 
-      {oppsLoading ? (
-        <div style={{ padding: '2rem', textAlign: 'center', fontSize: '1.2rem', fontWeight: '600' }}>Loading...</div>
-      ) : feedItems.length === 0 ? (
+      {oppsLoading ? null : feedItems.length === 0 ? (
         <div className="col-span-full text-center py-12 px-6 bg-white rounded-2xl shadow-lg">
           <h3 className="text-xl font-semibold text-gray-800">
             There are currently no opportunities.

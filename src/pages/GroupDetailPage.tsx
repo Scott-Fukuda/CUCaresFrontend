@@ -2,9 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { Organization, User, Opportunity, SignUp } from '../types';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getProfilePictureUrl, updateOrganization } from '../api';
+import { useAllUsers } from '../hooks/useAllUsers';
 
 interface GroupDetailPageProps {
-  allUsers: User[];
   allOrgs: Organization[];
   opportunities: Opportunity[];
   signups: SignUp[];
@@ -14,14 +14,14 @@ interface GroupDetailPageProps {
 }
 
 const TrophyIcon: React.FC<{ className?: string }> = ({ className }) => (
-  <img src="/icons/points-icon.png" alt="Points" className={className || 'h-5 w-5'} />
+  <img src="/icons/points-icon.webp" alt="Points" className={className || 'h-5 w-5'} />
 );
 const UsersIcon = (props: React.SVGProps<SVGSVGElement>) => (
-  <img src="/icons/groups-icon.png" alt="Groups" className={props.className || 'h-6 w-6'} />
+  <img src="/icons/groups-icon.webp" alt="Groups" className={props.className || 'h-6 w-6'} />
 );
 const LeaderboardIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <img
-    src="/icons/leaderboard-icon.png"
+    src="/icons/leaderboard-icon.webp"
     alt="Leaderboard"
     className={props.className || 'h-6 w-6'}
   />
@@ -44,7 +44,6 @@ const CalendarIcon = (props: React.SVGProps<SVGSVGElement>) => (
 );
 
 const GroupDetailPage: React.FC<GroupDetailPageProps> = ({
-  allUsers,
   allOrgs,
   opportunities,
   signups,
@@ -52,6 +51,8 @@ const GroupDetailPage: React.FC<GroupDetailPageProps> = ({
   joinOrg,
   leaveOrg,
 }) => {
+  // Needed to work out which users belong to this group.
+  const { allUsers: allUsers } = useAllUsers();
   const navigate = useNavigate();
   const { id } = useParams();
 

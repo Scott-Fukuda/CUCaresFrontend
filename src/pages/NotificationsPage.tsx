@@ -3,14 +3,12 @@ import { User, FriendshipsResponse } from '../types';
 
 interface NotificationsPageProps {
   friendshipsData: FriendshipsResponse | null;
-  allUsers: User[];
   handleRequestResponse: (requestId: number, response: 'accepted' | 'declined') => void;
   currentUser: User;
 }
 
 const NotificationsPage: React.FC<NotificationsPageProps> = ({
   friendshipsData,
-  allUsers,
   handleRequestResponse,
   currentUser,
 }) => {

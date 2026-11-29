@@ -1,5 +1,5 @@
 import './index.scss';
-import logoBanner from '../../assets/images/logo-banner.png';
+import logoBanner from '../../assets/images/logo-banner.webp';
 import instagramLogo from '../../assets/icons/instagram.svg';
 import linkedinLogo from '../../assets/icons/linkedin.svg';
 import { useBreakpoint } from '../../hooks/useBreakpoint';

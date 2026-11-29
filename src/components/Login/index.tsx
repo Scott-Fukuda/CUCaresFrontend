@@ -51,7 +51,7 @@ const Login: React.FC<LoginProps> = ({ onGoogleSignIn, error, isLoading, setCurr
     <div className="login" key={mode}>
       <div className="login-container" data-aos="fade-down">
         <img
-          src="/logo.png"
+          src="/logo.webp"
           alt="CampusCares Logo"
           className="login-logo"
         />

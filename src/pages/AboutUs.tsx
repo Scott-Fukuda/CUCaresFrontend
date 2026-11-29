@@ -66,6 +66,9 @@ const TeamMemberCard: React.FC<{ member: Member }> = ({ member }) => {
             <img
               src={member.picture}
               alt={member.name}
+              // A long grid, nearly all of which is below the fold.
+              loading="lazy"
+              decoding="async"
               className="w-24 h-24 flex-shrink-0 rounded-full object-cover mx-auto border-4 border-cornell-red/20"
               onError={(e) => {
                 const target = e.target as HTMLImageElement;
@@ -143,7 +146,7 @@ const AboutUsPage: React.FC<AboutUsProps> = ({ currentUser }) => {
       {/* Header Banner */}
       <div className="relative">
         <img
-          src="/banner3.jpeg"
+          src="/banner3.webp"
           alt="CampusCares Banner"
           className="w-full h-48 md:h-64 lg:h-80 object-cover"
         />

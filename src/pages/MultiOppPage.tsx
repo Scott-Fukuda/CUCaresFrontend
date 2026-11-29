@@ -11,7 +11,6 @@ interface MultiOppDetailPageProps {
   opportunities: Opportunity[];
   currentUser: User;
   allOrgs: Organization[];
-  users: User[];
   staticId?: number;
   onSignUp?: (opportunityId: number) => Promise<void> | void;
   onUnsignUp?: (opportunityId: number) => Promise<void> | void;
@@ -22,7 +21,6 @@ const MultiOppDetailPage: React.FC<MultiOppDetailPageProps> = ({
   currentUser,
   allOrgs,
   opportunities,
-  users,
   staticId,
   onSignUp,
   onUnsignUp,
@@ -147,11 +145,11 @@ const MultiOppDetailPage: React.FC<MultiOppDetailPageProps> = ({
         for (const opp of upcomingOpps) {
           try {
             const full = opportunities.find((o) => o.id === opp.id);
-            const participants =
-              full?.involved_users
-                ?.map((u: { id: number }) => users.find((usr) => usr.id === u.id))
-                .filter(Boolean) ?? [];
-            map[opp.id] = participants as User[];
+            // `involved_users` already carries id, name and profile_image —
+            // everything rendered below. Looking each one up in the global
+            // user list added nothing except a dependency on that list being
+            // loaded, and silently dropped any participant missing from it.
+            map[opp.id] = (full?.involved_users ?? []) as User[];
           } catch {
             map[opp.id] = [];
           }
@@ -165,7 +163,7 @@ const MultiOppDetailPage: React.FC<MultiOppDetailPageProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [upcomingOpps, users]);
+  }, [upcomingOpps, opportunities]);
 
   if (!multiopp) return <p className="text-center text-gray-500 mt-10">Recurring opportunity not found.</p>;
 
@@ -349,12 +347,12 @@ const MultiOppDetailPage: React.FC<MultiOppDetailPageProps> = ({
       {/* Header */}
       <div className="relative mb-8 rounded-2xl overflow-hidden">
         <img
-          src={multiopp.image || '/backup.jpeg'}
+          src={multiopp.image || '/backup.webp'}
           alt={multiopp.name}
           className="w-full h-64 md:h-80 object-cover"
           onError={(e) => {
             const target = e.target as HTMLImageElement;
-            if (target.src !== '/backup.jpeg') target.src = '/backup.jpeg';
+            if (target.src !== '/backup.webp') target.src = '/backup.webp';
           }}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
@@ -434,13 +432,13 @@ const MultiOppDetailPage: React.FC<MultiOppDetailPageProps> = ({
                   {/* Current Image Preview */}
                   <div className="relative">
                     <img
-                      src={imagePreview || multiopp.image || '/backup.jpeg'}
+                      src={imagePreview || multiopp.image || '/backup.webp'}
                       alt="Event preview"
                       className="w-full h-48 object-cover rounded-lg border border-gray-300"
                       onError={(e) => {
                         const target = e.target as HTMLImageElement;
-                        if (target.src !== '/backup.jpeg') {
-                          target.src = '/backup.jpeg';
+                        if (target.src !== '/backup.webp') {
+                          target.src = '/backup.webp';
                         }
                       }}
                     />

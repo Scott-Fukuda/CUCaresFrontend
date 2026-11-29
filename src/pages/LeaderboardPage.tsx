@@ -11,9 +11,9 @@ import {
 } from '../types';
 import { getProfilePictureUrl, getMonthlyPoints } from '../api';
 import { useNavigate } from 'react-router-dom';
+import { useAllUsers } from '../hooks/useAllUsers';
 
 interface LeaderboardPageProps {
-  allUsers: User[];
   allOrgs: Organization[];
   signups: SignUp[];
   opportunities: Opportunity[];
@@ -32,7 +32,6 @@ type LeaderboardTab = 'Individuals' | 'All Organizations' | OrganizationType;
 const TABS: LeaderboardTab[] = ['Individuals', 'All Organizations', ...organizationTypes];
 
 const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
-  allUsers,
   allOrgs,
   signups,
   opportunities,
@@ -45,6 +44,8 @@ const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
   joinOrg,
   leaveOrg,
 }) => {
+  // The ranking is over every user, so the whole list is the input.
+  const { allUsers: allUsers } = useAllUsers();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<LeaderboardTab>('Individuals');
   const [friendshipStatuses, setFriendshipStatuses] = useState<Map<number, FriendshipStatus>>(

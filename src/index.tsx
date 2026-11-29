@@ -1,5 +1,9 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+// Compiled at build time. This used to be a <script src="cdn.tailwindcss.com">
+// in index.html, which blocked the first paint to download a compiler and then
+// generate the stylesheet in the browser on every single load.
+import './tailwind.css';
 import App from './App';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { captureEntryPath } from './utils/authRedirect';

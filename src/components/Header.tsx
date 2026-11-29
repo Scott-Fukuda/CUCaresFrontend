@@ -10,7 +10,6 @@ interface HeaderProps {
   points: number;
   pendingRequestCount: number;
   onLogout: () => void;
-  allUsers: User[];
   allOrgs: Organization[];
   opportunities: Opportunity[];
   friendshipsData: FriendshipsResponse | null;
@@ -48,13 +47,13 @@ const Header: React.FC<HeaderProps> = (props) => {
       <div className="max-w-7xl mx-auto flex justify-between items-center gap-4">
         <div className="flex items-center gap-8">
           <button onClick={() => navigate('/opportunities')} className="hidden md:block">
-            <img src="/logo.png" alt="CampusCares Logo" className="h-10 w-10 object-contain" />
+            <img src="/logo.webp" alt="CampusCares Logo" className="h-10 w-10 object-contain" />
           </button>
 
           {/* Mobile logo and title */}
           <div className="flex items-center gap-2 md:hidden">
             <img
-              src="/logo.png"
+              src="/logo.webp"
               alt="CampusCares Logo"
               className="h-15 w-14 object-contain cursor-pointer"
               onClick={() => setToggleSideBar((prev) => !prev)}
@@ -86,7 +85,6 @@ const Header: React.FC<HeaderProps> = (props) => {
           <div className="relative w-full max-w-sm hidden md:block">
             <SearchBar
               key={`searchbar-${user.id}-${user._lastUpdate || 'no-update'}`}
-              allUsers={props.allUsers}
               allOrgs={props.allOrgs}
               opportunities={props.opportunities}
               currentUser={props.user}

@@ -32,6 +32,7 @@ import PopupMessage from './components/PopupMessage';
 import ConfirmDialog from './components/ConfirmDialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { canUnregisterFromOpportunity, formatTimeUntilEvent } from './utils/timeUtils';
+import { USERS_MINIMAL_KEY } from './hooks/useAllUsers';
 import {
   AUTH_ROUTES,
   RedirectState,
@@ -44,6 +45,8 @@ import { Zoomies } from 'ldrs/react'
 import 'ldrs/react/Zoomies.css'
 
 type AuthView = 'login' | 'register';
+
+const ORGANIZATIONS_KEY = ['organizations'] as const;
 
 
 const AppContent: React.FC = () => {
@@ -115,29 +118,21 @@ const AppContent: React.FC = () => {
       setIsLoading(true);
       try {
         const token = await firebaseUser.getIdToken();
-        const authResult = await api.verifyFirebaseToken(token);
+        const resolution = await api.resolveSignIn(firebaseUser.email, token);
 
-        if (authResult.success) {
-          const response = await api.checkUserExists(firebaseUser.email);
-
-          if (response.success && response.exists) {
-            const existingUser = await api.getUserByEmail(firebaseUser.email, token);
-            setCurrentUser(existingUser);
-            redirectAfterSignIn();
-          } else {
-            setCurrentUser(null);
-            const response = await api.checkEmailApproval(firebaseUser.email);
-
-            if (response.is_approved) {
-              setAuthView('register');
-              navigate('/register', { state: getAuthRedirectState() });
-            } else {
-              navigate('/login', { state: getAuthRedirectState() });
-            }
-            setIsLoading(false);
-          }
+        if (resolution.status === 'authenticated') {
+          setCurrentUser(resolution.user);
+          redirectAfterSignIn();
         } else {
           setCurrentUser(null);
+          const approval = await api.checkEmailApproval(firebaseUser.email);
+
+          if (approval.is_approved) {
+            setAuthView('register');
+            navigate('/register', { state: getAuthRedirectState() });
+          } else {
+            navigate('/login', { state: getAuthRedirectState() });
+          }
           setIsLoading(false);
         }
       } catch (e: any) {
@@ -157,16 +152,25 @@ const AppContent: React.FC = () => {
 
   // Data state from API
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [students, setStudents] = useState<User[]>([]);
-  const [leaderboardUsers, setLeaderboardUsers] = useState<User[]>([]);
-  // const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [signups, setSignups] = useState<SignUp[]>([]);
-  const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [allOpps, setAllOpps] = useState<(Opportunity | MultiOpp)[]>([]);
   const [allTimeMyOpps, setAllTimeMyOpps] = useState<(Opportunity)[]>([]);
 
+  /*
+   * Everything the signed-in app needs is a React Query below, and each piece
+   * is fetched by exactly one of them.
+   *
+   * It used to be fetched twice over, and opportunities three times: once by
+   * the queries here as the app mounted, again by a `loadAppData` effect that
+   * called the same api functions directly into local state, and a third time
+   * by an `await queryClient.invalidateQueries(['opportunities'])` at the end
+   * of that effect — which threw away the answer that had just arrived and
+   * held the sign-in spinner up until the refetch landed. Letting the queries
+   * own this data means the 60s staleTime in index.tsx actually applies, so
+   * navigating back to a page no longer refetches the world.
+   */
 
-  const { data: opportunities = [], isLoading: oppsLoading } = useQuery({
+  const { data: opportunities = [], isLoading: oppsLoading, error: oppsError } = useQuery({
     queryKey: ['opportunities'],
     queryFn: api.getCurrentOpportunities
   });
@@ -184,9 +188,72 @@ const AppContent: React.FC = () => {
   const feedOrder: FeedOrderItem[] = feedOrderResponse?.order ?? [];
   const invisibleMultioppIds: number[] = feedOrderResponse?.invisible_multiopps ?? [];
 
+  /*
+   * The full user list is no longer fetched here.
+   *
+   * It used to load on every sign-in, for every signed-up user, because the
+   * header's search box is on every page. Now each place that needs it calls
+   * `useAllUsers` — so it goes out only when the admin table, the leaderboard,
+   * a group's members, an opportunity's attendee picker or the search box is
+   * actually on screen, and a single shared query serves all of them.
+   */
 
-  // Friendships data from backend
-  const [friendshipsData, setFriendshipsData] = useState<FriendshipsResponse | null>(null);
+  /**
+   * The signed-in user's own record, fetched by id.
+   *
+   * `/users/email/{email}` is the only thing the sign-in handshake has to go
+   * on, and it isn't guaranteed to carry `organizations` and `points`. This
+   * used to be patched up from the whole-user-table response; one row is a
+   * cheaper way to be sure, and it warms the cache for their profile page.
+   */
+  const { data: ownRecord } = useQuery({
+    queryKey: ['user', currentUser?.id],
+    queryFn: () => api.getUser(currentUser!.id),
+    enabled: !!currentUser,
+  });
+
+  const { data: organizations = [], error: orgsError } = useQuery({
+    queryKey: ORGANIZATIONS_KEY,
+    queryFn: api.getApprovedOrgs,
+  });
+
+  const { data: friendshipsData = null } = useQuery<FriendshipsResponse | null>({
+    queryKey: ['friendships', currentUser?.id],
+    queryFn: () => api.getUserFriendships(currentUser!.id),
+    enabled: !!currentUser,
+  });
+
+  const { data: userFriends = [] } = useQuery({
+    queryKey: ['acceptedFriendships', currentUser?.id],
+    queryFn: () => api.getAcceptedFriendships(currentUser!.id),
+    enabled: !!currentUser,
+  });
+
+  /** Edits the cached user list in place, standing in for the old setStudents. */
+  const patchStudents = useCallback(
+    (update: (prev: User[]) => User[]) =>
+      queryClient.setQueryData<User[]>(USERS_MINIMAL_KEY, (prev) => update(prev ?? [])),
+    [queryClient]
+  );
+
+  /**
+   * Hands AdminPage the same `setOrganizations` contract it had as useState,
+   * backed by the query cache.
+   */
+  const setOrganizations = useCallback(
+    (value: React.SetStateAction<Organization[]>) =>
+      queryClient.setQueryData<Organization[]>(ORGANIZATIONS_KEY, (prev) =>
+        typeof value === 'function' ? value(prev ?? []) : value
+      ),
+    [queryClient]
+  );
+
+  // `allOpps` is lifted state that CreateOpportunityPage appends to
+  // optimistically, so it stays a useState — but it is now derived from the
+  // queries above instead of a second pair of fetches.
+  useEffect(() => {
+    setAllOpps([...opportunities, ...multiopps]);
+  }, [opportunities, multiopps]);
 
   // Track last loaded user to prevent infinite loops
   const lastLoadedUserId = useRef<number | null>(null);
@@ -194,7 +261,17 @@ const AppContent: React.FC = () => {
   // UI State
   const [authError, setAuthError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [appError, setAppError] = useState<string | null>(null);
+  /**
+   * The "couldn't load the app" banner. `loadAppData` used to set this from its
+   * own try/catch; now that the queries do the fetching, it comes from theirs.
+   * Only the data the signed-in app can't function without counts — a failed
+   * leaderboard or friend list shouldn't blank the whole page.
+   */
+  const appError = useMemo(() => {
+    const failure = oppsError ?? orgsError;
+    if (!failure) return null;
+    return (failure as Error).message || 'Failed to load app data. Please try again later.';
+  }, [oppsError, orgsError]);
   const [authView, setAuthView] = useState<AuthView>('login');
 
   // Popup State
@@ -238,62 +315,22 @@ const AppContent: React.FC = () => {
 
   const [showCarpoolPopup, setShowCarpoolPopup] = useState<number | null>(null);
 
-  // Load all app data after user is logged in
+  // Fold the authoritative record over whatever the sign-in handshake returned.
   useEffect(() => {
-    //console.log('App useEffect triggered:', { currentUser, isLoading, lastLoadedUserId: lastLoadedUserId.current });
-    if (currentUser && currentUser.id !== lastLoadedUserId.current) {
-      const loadAppData = async () => {
-        //console.log('Loading app data...');
-        setIsLoading(true);
-        setAppError(null);
-        try {
-          //console.log('Making API calls...');
-          const [usersData, oppsData, orgsData, mulitoppsData] = await Promise.all([
-            api.getUsersMinimal(),
-            api.getCurrentOpportunities(),
-            api.getApprovedOrgs(),
-            api.getMultiOpps(),
-          ]);
-          // console.log("usersData from API:", usersData);
+    if (!currentUser || !ownRecord) return;
+    if (ownRecord.id !== currentUser.id) return;
+    // Once per sign-in; this sets `currentUser`, which would otherwise re-run it.
+    if (currentUser.id === lastLoadedUserId.current) return;
 
-          //console.log('API calls completed:', {
-          //   usersCount: usersData.length,
-          //   opportunitiesCount: oppsData.length,
-          //   orgsCount: orgsData.length
-          // });
-          // getUsers now returns full User objects, no conversion needed
-          setStudents(usersData);
-          setLeaderboardUsers(usersData); // Use the same data for leaderboard
-          // setOpportunities(oppsData);
-          await queryClient.invalidateQueries({ queryKey: ['opportunities'] });
-          setOrganizations(orgsData);
-          setAllOpps([...oppsData, ...mulitoppsData]);
-          setSignups([]); // Initialize empty signups - we'll track this locally
-          setAllTimeMyOpps([]);
+    lastLoadedUserId.current = currentUser.id;
+    setCurrentUser((prev) => (prev ? { ...prev, ...ownRecord } : prev));
+  }, [currentUser, ownRecord]);
 
-          // Update currentUser with full data if they exist in the usersData
-          if (currentUser) {
-            const fullCurrentUser = usersData.find((u) => u.id === currentUser.id);
-            if (fullCurrentUser) {
-              //console.log('🔄 App: Updating currentUser with full data:', {
-              // before: { interests: currentUser.interests, organizationIds: currentUser.organizationIds },
-              //   after: { interests: fullCurrentUser.interests, organizationIds: fullCurrentUser.organizationIds }
-              // });
-              setCurrentUser(fullCurrentUser);
-            }
-            // Mark this user as loaded to prevent infinite loops
-            lastLoadedUserId.current = currentUser.id;
-          }
-        } catch (e: any) {
-          console.error('API call failed:', e);
-          setAppError(e.message || 'Failed to load app data. Please try again later.');
-        } finally {
-          setIsLoading(false);
-        }
-      };
-      loadAppData();
-    } else {
-      //console.log('No currentUser, skipping API calls');
+  // A fresh session starts with no locally tracked signups or journal history.
+  useEffect(() => {
+    if (!currentUser) {
+      setSignups([]);
+      setAllTimeMyOpps([]);
     }
   }, [currentUser]);
 
@@ -309,26 +346,32 @@ const AppContent: React.FC = () => {
       const firebaseUser = await signInWithGoogle();
       console.log("Google photo:", firebaseUser.photoURL);
       //console.log('Firebase sign-in successful:', firebaseUser.email);
-      const approvalCheck = await api.checkEmailApproval(firebaseUser.email);
 
-      // Check if email is @cornell.edu or ithaca.edu
-      if (!firebaseUser.email.toLowerCase().endsWith('@cornell.edu') && !firebaseUser.email.toLowerCase().endsWith('@ithaca.edu')) {
-        // For non-Cornell emails, check if they're in the approved list
+      const email = firebaseUser.email.toLowerCase();
+      const hasCampusDomain = email.endsWith('@cornell.edu') || email.endsWith('@ithaca.edu');
+
+      // A campus address is approved by virtue of its domain, so the approval
+      // list only needs consulting for everyone else. This used to be fetched
+      // on every sign-in and then read only in the branches below, putting a
+      // whole round trip in front of the common case for nothing.
+      let isApproved = hasCampusDomain;
+      if (!hasCampusDomain) {
         try {
-          if (!approvalCheck.is_approved) {
-            setAuthError(
-              'Your email is not approved for this platform. Please contact ejm376@cornell.edu for access.'
-            );
-            setIsLoading(false);
-            await signOut();
-            // navigate('/login');
-            return 'non approved';
-          }
-          // Email is approved, continue with the process
+          isApproved = (await api.checkEmailApproval(firebaseUser.email)).is_approved;
         } catch (error) {
           console.error('Error checking email approval:', error);
           setAuthError(
             'Unable to verify email approval. Please try again or contact ejm376@cornell.edu.'
+          );
+          setIsLoading(false);
+          await signOut();
+          // navigate('/login');
+          return 'non approved';
+        }
+
+        if (!isApproved) {
+          setAuthError(
+            'Your email is not approved for this platform. Please contact ejm376@cornell.edu for access.'
           );
           setIsLoading(false);
           await signOut();
@@ -340,29 +383,17 @@ const AppContent: React.FC = () => {
       // Get the ID token from Firebase
       const token = await firebaseUser.getIdToken();
 
-      // Verify token with backend
-      const authResult = await api.verifyFirebaseToken(token);
+      // One round trip: verify the token, check for an account, and fetch it.
+      const resolution = await api.resolveSignIn(firebaseUser.email, token);
 
-      if (authResult.success) {
-        // User is authenticated, check if they exist in our database
-        const response = await api.checkUserExists(firebaseUser.email);
-        const exists = response.exists;
-
-        if (exists) {
-          // User exists, log them in
-          const existingUser = await api.getUserByEmail(firebaseUser.email, token);
-
-          setCurrentUser(existingUser);
-          redirectAfterSignIn();
-        } else {
-          // User doesn't exist, redirect to registration
-          if (approvalCheck.is_approved || firebaseUser.email.toLowerCase().endsWith('@cornell.edu') || firebaseUser.email.toLowerCase().endsWith('@ithaca.edu')) {
-            setAuthView('register');
-            navigate('/register', { state: getAuthRedirectState() });
-          } else {
-            navigate('/login', { state: getAuthRedirectState() });
-          }
-        }
+      if (resolution.status === 'authenticated') {
+        setCurrentUser(resolution.user);
+        redirectAfterSignIn();
+      } else {
+        // No account yet. Approval was already established above — a
+        // non-approved address never gets this far.
+        setAuthView('register');
+        navigate('/register', { state: getAuthRedirectState() });
       }
     } catch (e: any) {
       console.error('Google sign-in error:', e);
@@ -444,7 +475,7 @@ const AppContent: React.FC = () => {
 
       const finalNewUser = { ...newUser, ...responseUser };
 
-      setStudents((prev) => [...prev, finalNewUser]);
+      patchStudents((prev) => [...prev, finalNewUser]);
       setCurrentUser(finalNewUser);
       // Claim the post-sign-in redirect so the auth-state subscription doesn't
       // fire a second one and send the new user to the default page instead.
@@ -493,6 +524,7 @@ const AppContent: React.FC = () => {
       // Whatever they were headed for belongs to the session that just ended.
       clearIntendedPath();
       postSignInRedirectRef.current = false;
+      lastLoadedUserId.current = null;
       navigate('/opportunities');
     })();
   };
@@ -523,11 +555,9 @@ const AppContent: React.FC = () => {
             'warning'
           );
 
-          // Refresh opportunities to get updated state from backend
-          //console.log('Refreshing opportunities data after finding opportunity is full...');
-          const updatedOpps = await api.getCurrentOpportunities();
-          //console.log('Updated opportunities received:', updatedOpps.length);
-          // setOpportunities(updatedOpps);
+          // Refresh opportunities to get updated state from backend. The
+          // invalidate does the fetching; this used to also call
+          // getCurrentOpportunities directly and drop the result on the floor.
           await queryClient.invalidateQueries({ queryKey: ['opportunities'] });
 
           return; // Exit early, don't proceed with registration
@@ -542,11 +572,7 @@ const AppContent: React.FC = () => {
         await api.registerForOpp({ user_id: currentUser.id, opportunity_id: opportunityId });
         //console.log('API registerForOpp successful');
 
-        // Refresh opportunities to get updated involved_users from backend
-        //console.log('Refreshing opportunities data...');
-        const updatedOpps = await api.getCurrentOpportunities();
-        //console.log('Updated opportunities received:', updatedOpps.length);
-        // setOpportunities(updatedOpps);
+        // Refresh opportunities to get updated involved_users from backend.
         await queryClient.invalidateQueries({ queryKey: ['opportunities'] });
 
         const opportunity = await api.getOpportunity(opportunityId);
@@ -688,22 +714,17 @@ const AppContent: React.FC = () => {
     return friendshipsData.users.filter((user) => user.friendship_status === 'received').length;
   }, [currentUser, friendshipsData]);
 
-  // Load user's friendships and friend requests
+  /**
+   * Pulls the friendship list again after it has been changed.
+   *
+   * The initial fetch is the `['friendships', id]` query above; this just
+   * invalidates it, so the two can't race or disagree.
+   */
   const loadUserFriendships = useCallback(
     async (userId: number) => {
-      if (!currentUser) return;
-      //console.log('Loading friendships for user:', userId);
-      try {
-        const friendshipsResponse = await api.getUserFriendships(userId);
-        //console.log('Raw friendships data from backend:', friendshipsResponse);
-        setFriendshipsData(friendshipsResponse);
-      } catch (e: any) {
-        console.error('Error loading friendships:', e.message);
-        // Reset state on error
-        setFriendshipsData(null);
-      }
+      await queryClient.invalidateQueries({ queryKey: ['friendships', userId] });
     },
-    [currentUser]
+    [queryClient]
   );
 
   // Send friend request
@@ -713,7 +734,12 @@ const AppContent: React.FC = () => {
       await api.sendFriendRequest(currentUser.id, friendId);
 
       // Show success message
-      alert(`Friend request sent to ${students.find((s) => s.id === friendId)?.name}!`);
+      // Read from the cache rather than requiring the list: it is only loaded
+      // on the pages that need it, and this alert isn't worth a fetch.
+      const name = queryClient
+        .getQueryData<User[]>(USERS_MINIMAL_KEY)
+        ?.find((u) => u.id === friendId)?.name;
+      alert(name ? `Friend request sent to ${name}!` : 'Friend request sent!');
 
       // Refresh friendships to get the real data from backend
       await loadUserFriendships(currentUser.id);
@@ -795,30 +821,9 @@ const AppContent: React.FC = () => {
     return 'add';
   };
 
-  // Get user's friends (accepted friendships) - using the new API endpoint
-  const [userFriends, setUserFriends] = useState<User[]>([]);
-
-  // Load user's friends when currentUser changes
-  useEffect(() => {
-    const loadUserFriends = async () => {
-      if (!currentUser) {
-        setUserFriends([]);
-        return;
-      }
-      try {
-        const friends = await api.getAcceptedFriendships(currentUser.id);
-        setUserFriends(friends);
-      } catch (e: any) {
-        console.error('Error loading user friends:', e.message);
-        setUserFriends([]);
-      }
-    };
-    loadUserFriends();
-  }, [currentUser]);
-
-  const getUserFriends = useMemo(() => {
-    return userFriends;
-  }, [userFriends]);
+  // The accepted-friendships fetch is the `['acceptedFriendships', id]` query
+  // above; `userFriends` comes from there.
+  const getUserFriends = userFriends;
 
   // Get friends for any user (for viewing other profiles)
   const getFriendsForUser = useCallback(async (userId: number): Promise<User[]> => {
@@ -856,18 +861,11 @@ const AppContent: React.FC = () => {
     }
   };
 
-  // Load user friendships when user logs in
-  useEffect(() => {
-    if (currentUser) {
-      loadUserFriendships(currentUser.id);
-    }
-  }, [currentUser, loadUserFriendships]);
-
   // Function to refresh user data (including points) from backend
   const refreshUserData = async (userId: number) => {
     try {
       const updatedUser = await api.getUser(userId);
-      setStudents((prev) => prev.map((s) => (s.id === userId ? updatedUser : s)));
+      patchStudents((prev) => prev.map((s) => (s.id === userId ? updatedUser : s)));
       if (currentUser && currentUser.id === userId) {
         setCurrentUser(updatedUser);
       }
@@ -898,7 +896,7 @@ const AppContent: React.FC = () => {
         const updatedUser = await api.updateUser(currentUser.id, completeUserData);
         const finalUser = { ...currentUser, ...updatedUser };
         setCurrentUser(finalUser);
-        setStudents((prev) => prev.map((s) => (s.id === currentUser.id ? finalUser : s)));
+        patchStudents((prev) => prev.map((s) => (s.id === currentUser.id ? finalUser : s)));
       } catch (e: any) {
         alert(`Error updating profile: ${e.message}`);
       }
@@ -932,7 +930,7 @@ const AppContent: React.FC = () => {
         //console.log('Updating profile picture - before:', currentUser.profile_image);
         //console.log('Updating profile picture - after:', updatedUser.profile_image);
         setCurrentUser(updatedUser);
-        setStudents((prev) => prev.map((s) => (s.id === currentUser.id ? updatedUser : s)));
+        patchStudents((prev) => prev.map((s) => (s.id === currentUser.id ? updatedUser : s)));
 
         // Then update the backend (in background)
         //console.log('Updating backend with image URL:', imageUrl);
@@ -952,7 +950,7 @@ const AppContent: React.FC = () => {
         // Revert frontend state if backend update failed
         if (currentUser) {
           setCurrentUser(currentUser);
-          setStudents((prev) => prev.map((s) => (s.id === currentUser.id ? currentUser : s)));
+          patchStudents((prev) => prev.map((s) => (s.id === currentUser.id ? currentUser : s)));
         }
       }
     },
@@ -993,7 +991,7 @@ const AppContent: React.FC = () => {
         // Refresh current user data to get updated organizations
         const updatedUser = await api.getUser(currentUser.id);
         setCurrentUser(updatedUser);
-        setStudents((prev) => prev.map((s) => (s.id === currentUser.id ? updatedUser : s)));
+        patchStudents((prev) => prev.map((s) => (s.id === currentUser.id ? updatedUser : s)));
 
         alert(`Successfully joined ${orgName}!`);
       } catch (e: any) {
@@ -1018,7 +1016,7 @@ const AppContent: React.FC = () => {
         await api.registerForOrg({ user_id: currentUser.id, organization_id: orgId });
         const updatedUser = await api.getUser(currentUser.id);
         setCurrentUser(updatedUser);
-        setStudents((prev) => prev.map((s) => (s.id === currentUser.id ? updatedUser : s)));
+        patchStudents((prev) => prev.map((s) => (s.id === currentUser.id ? updatedUser : s)));
         return true;
       } catch (e: any) {
         console.error('Invite join failed:', e?.message || e);
@@ -1056,7 +1054,7 @@ const AppContent: React.FC = () => {
         // Refresh current user data to get updated organizations
         const updatedUser = await api.getUser(currentUser.id);
         setCurrentUser(updatedUser);
-        setStudents((prev) => prev.map((s) => (s.id === currentUser.id ? updatedUser : s)));
+        patchStudents((prev) => prev.map((s) => (s.id === currentUser.id ? updatedUser : s)));
 
         alert(`Successfully left ${orgName}.`);
       } catch (e: any) {
@@ -1101,15 +1099,21 @@ const AppContent: React.FC = () => {
 
   // Function to refresh organizations from backend
   const refreshOrganizations = async () => {
-    try {
-      const orgsData = await api.getApprovedOrgs();
-      setOrganizations(orgsData);
-    } catch (error) {
-      console.error('Error refreshing organizations:', error);
-    }
+    await queryClient.invalidateQueries({ queryKey: ORGANIZATIONS_KEY });
   };
 
-  if (!authChecked || isLoading) {
+  /*
+   * The only thing worth blocking the whole app for is not yet knowing whether
+   * anyone is signed in — until that resolves there is no way to tell whether
+   * to render the app or the sign-in page.
+   *
+   * `isLoading` used to be part of this condition, which meant the full-screen
+   * spinner also covered loading the app's data, and reappeared mid-session
+   * every time an unrelated handler set the flag. Now the shell renders as soon
+   * as the user is known and each page shows its own loading state while its
+   * queries settle.
+   */
+  if (!authChecked) {
     return (
       <div className="min-h-screen flex items-start justify-center pt-20">
         <Zoomies
@@ -1137,7 +1141,6 @@ const AppContent: React.FC = () => {
           appError={appError}
           pendingRequestCount={pendingRequestCount}
           handleLogout={handleLogout}
-          students={students}
           opportunities={opportunities}
           oppsLoading={oppsLoading}
           multiopp={multiopps}
@@ -1164,7 +1167,6 @@ const AppContent: React.FC = () => {
           getFriendsForUser={getFriendsForUser}
           handleRequestResponse={handleRequestResponse}
           createOrg={createOrg}
-          leaderboardUsers={leaderboardUsers}
           popupMessage={popupMessage}
           closePopup={closePopup}
           showCarpoolPopup={showCarpoolPopup}
@@ -1181,9 +1183,7 @@ const AppContent: React.FC = () => {
           multiopp={multiopps}
           opportunities={opportunities}
           oppsLoading={oppsLoading}
-          students={students}
           organizations={organizations}
-          signups={signups}
         />
       )}
 

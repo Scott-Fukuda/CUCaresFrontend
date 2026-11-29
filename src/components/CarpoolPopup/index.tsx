@@ -1,6 +1,6 @@
 import './index.scss';
 import CloseIcon from '@mui/icons-material/Close';
-import CarpoolIcon from '../../assets/icons/carpool_icon.png';
+import CarpoolIcon from '../../assets/icons/carpool_icon.webp';
 import { useNavigate } from 'react-router-dom';
 
 interface CarpoolPopupProps {

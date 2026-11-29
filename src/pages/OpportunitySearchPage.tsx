@@ -5,7 +5,6 @@ import OpportunityCard from '../components/OpportunityCard';
 
 interface OpportunitySearchPageProps {
   opportunities: Opportunity[];
-  students: User[];
   allOrgs: Organization[];
   currentUser: User;
   handleSignUp: (opportunityId: number) => void;
@@ -25,7 +24,6 @@ interface OpportunitySearchPageProps {
 
 const OpportunitySearchPage: React.FC<OpportunitySearchPageProps> = ({
   opportunities,
-  students,
   allOrgs,
   currentUser,
   handleSignUp,

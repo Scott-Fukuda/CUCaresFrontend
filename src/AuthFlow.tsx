@@ -1,15 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { RedirectState, rememberIntendedPath } from './utils/authRedirect';
 import { isInvitePath } from './utils/inviteLink';
-import Login from './components/Login';
-import Register from './components/Register';
-import HomePage from './pages/HomePage';
 import { User } from './types';
-import AboutUsPage from './pages/AboutUs';
 import HomeHeader from './components/HomeHeader';
-import ExplorePage from './pages/ExplorePage';
 import { Opportunity, MultiOpp, Organization, SignUp } from './types';
+
+/*
+ * Split out for the same reason as the signed-in routes.
+ *
+ * HomePage in particular pulls in the marketing imagery, so importing it
+ * statically put those assets in the same module graph as the sign-in prompt
+ * that most visitors actually came for.
+ */
+const Login = lazy(() => import('./components/Login'));
+const Register = lazy(() => import('./components/Register'));
+const HomePage = lazy(() => import('./pages/HomePage'));
+const AboutUsPage = lazy(() => import('./pages/AboutUs'));
+const ExplorePage = lazy(() => import('./pages/ExplorePage'));
 
 interface AuthFlowProps {
   handleGoogleSignIn: () => void;
@@ -19,9 +27,7 @@ interface AuthFlowProps {
   setCurrentUser: React.Dispatch<React.SetStateAction<User | null>>;
   opportunities: Opportunity[];
   multiopp: MultiOpp[];
-  students: User[];
   organizations: Organization[];
-  signups: SignUp[];
   oppsLoading: boolean
 }
 
@@ -52,9 +58,7 @@ const AuthFlow: React.FC<AuthFlowProps> = ({
   setCurrentUser,
   opportunities,
   multiopp,
-  students,
   organizations,
-  signups,
   oppsLoading
 }) => {
   const navigate = useNavigate();
@@ -80,6 +84,7 @@ const AuthFlow: React.FC<AuthFlowProps> = ({
 
   return (
     <div>
+      <Suspense fallback={<div style={{ minHeight: '100vh' }} />}>
       <Routes>
         <Route path="/" element={
           <div>
@@ -130,9 +135,7 @@ const AuthFlow: React.FC<AuthFlowProps> = ({
               <ExplorePage
                 multiopps={multiopp}
                 opportunities={opportunities}
-                students={students}
                 allOrgs={organizations}
-                signups={signups}
                 oppsLoading={oppsLoading}
               />
             </div>
@@ -145,6 +148,7 @@ const AuthFlow: React.FC<AuthFlowProps> = ({
           */}
         <Route path="*" element={<DeepLinkSignIn redirectState={getRedirectState()} />} />
       </Routes>
+      </Suspense>
     </div>
   );
 };

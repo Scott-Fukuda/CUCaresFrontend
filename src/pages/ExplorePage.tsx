@@ -9,8 +9,6 @@ import { buildFeedItems } from '../utils/feed';
 interface ExplorePageProps {
   opportunities: Opportunity[];
   multiopps: MultiOpp[];
-  students: User[];
-  signups: SignUp[];
   allOrgs: Organization[];
   oppsLoading: boolean;
 }
@@ -23,8 +21,6 @@ interface ExplorePageProps {
 const ExplorePage: React.FC<ExplorePageProps> = ({
   opportunities,
   multiopps,
-  students,
-  signups,
   allOrgs,
   oppsLoading,
 }) => {
@@ -50,17 +46,13 @@ const ExplorePage: React.FC<ExplorePageProps> = ({
   );
 
   const renderOpportunityCard = (opp: Opportunity) => {
-    let signedUpStudents: User[] = [];
-    if (opp.involved_users && opp.involved_users.length > 0) {
-      signedUpStudents = opp.involved_users.filter(
-        (user: User) => user.registered === true || opp.host_id === user.id
-      );
-    } else {
-      const opportunitySignups = signups.filter((s) => s.opportunityId === opp.id);
-      signedUpStudents = students.filter((student) =>
-        opportunitySignups.some((s) => s.userId === student.id)
-      );
-    }
+    // Signed-out page: there are no local signups and no signed-in user, so
+    // `involved_users` is the only possible source. The old fallback here
+    // intersected an always-empty signup list with the global user list and
+    // could only ever produce nothing.
+    const signedUpStudents: User[] = (opp.involved_users ?? []).filter(
+      (user: User) => user.registered === true || opp.host_id === user.id
+    );
 
     return (
       <OpportunityCard

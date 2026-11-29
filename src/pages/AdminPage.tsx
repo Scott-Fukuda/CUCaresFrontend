@@ -35,6 +35,7 @@ const DroppableZone: React.FC<{ id: string; children: React.ReactNode; className
 import { auth } from '../firebase-config';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { useAllUsers } from '../hooks/useAllUsers';
 
 interface AdminPageProps {
   currentUser: User;
@@ -43,7 +44,6 @@ interface AdminPageProps {
   // setOpportunities: React.Dispatch<React.SetStateAction<Opportunity[]>>;
   organizations: Organization[];
   setOrganizations: React.Dispatch<React.SetStateAction<Organization[]>>;
-  allUsers: User[];
 }
 
 // ── Sortable mini-card used in the Feed Order section ──────────────────────
@@ -149,8 +149,9 @@ const AdminPage: React.FC<AdminPageProps> = ({
   // setOpportunities,
   organizations,
   setOrganizations,
-  allUsers,
 }) => {
+  // The admin user table is the whole point of this page.
+  const { allUsers: allUsers } = useAllUsers();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 

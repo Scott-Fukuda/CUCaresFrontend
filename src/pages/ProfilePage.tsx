@@ -10,13 +10,15 @@ import {
   FriendshipsResponse,
 } from '../types';
 import BadgeIcon from '../components/BadgeIcon';
-import { getProfilePictureUrl, updateUser, getUserAllTimeOpps } from '../api';
+import { getProfilePictureUrl, updateUser, getUserAllTimeOpps, getUser } from '../api';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Zoomies } from 'ldrs/react';
+import 'ldrs/react/Zoomies.css';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebase-config';
 
 interface ProfilePageProps {
-  students: User[];
   signups: SignUp[];
   organizations: Organization[];
   opportunities: Opportunity[];
@@ -34,11 +36,17 @@ interface ProfilePageProps {
   setAllTimeMyOpps: React.Dispatch<React.SetStateAction<Opportunity[]>>;
 }
 
-const ProfilePage: React.FC<ProfilePageProps> = (props) => {
+/**
+ * Renders a profile for a user that has already been resolved.
+ *
+ * Split from the lookup below because the hooks here must not be preceded by a
+ * conditional return — fetching the user means there is a render where it is
+ * not there yet.
+ */
+const ProfilePageContent: React.FC<ProfilePageProps & { user: User }> = (props) => {
   const navigate = useNavigate();
-  const { id } = useParams();
   const {
-    students,
+    user,
     signups,
     organizations,
     opportunities,
@@ -55,9 +63,6 @@ const ProfilePage: React.FC<ProfilePageProps> = (props) => {
     allTimeMyOpps,
     setAllTimeMyOpps,
   } = props;
-  const user = id ? students.find((s) => s.id === parseInt(id!)) : currentUser;
-  if (!user) return <p>User not found</p>;
-
   const key = `${user.id}-${user._lastUpdate || 'no-update'}`;
   const isCurrentUser = user.id === currentUser.id;
   const profileUserSignups = signups.filter((s) => s.userId === user.id);
@@ -621,6 +626,48 @@ const ProfilePage: React.FC<ProfilePageProps> = (props) => {
       </p>
     </div>
   );
+};
+
+/**
+ * Resolves which user this page is for, then hands off to the renderer.
+ *
+ * This used to read the user out of the global `students` list, which comes
+ * from /users/minimal — a payload that has no interests, major, graduation
+ * year, academic level, birthday or friend IDs, all of which this page
+ * displays. Viewing anyone's profile therefore showed those as empty. Fetching
+ * the one user by id returns the whole record, and incidentally stops the page
+ * depending on every user in the system being loaded first.
+ */
+const ProfilePage: React.FC<ProfilePageProps> = (props) => {
+  const { id } = useParams();
+  const { currentUser } = props;
+
+  const requestedId = id ? Number.parseInt(id, 10) : currentUser.id;
+  const isOwnProfile = !Number.isNaN(requestedId) && requestedId === currentUser.id;
+
+  const { data: fetchedUser, isLoading, isError } = useQuery({
+    queryKey: ['user', requestedId],
+    queryFn: () => getUser(requestedId),
+    // `currentUser` is already the full record, so viewing your own profile
+    // needs no request.
+    enabled: !isOwnProfile && !Number.isNaN(requestedId),
+  });
+
+  const user = isOwnProfile ? currentUser : fetchedUser;
+
+  if (!isOwnProfile && isLoading) {
+    return (
+      <div className="flex items-start justify-center pt-20" role="status" aria-label="Loading profile">
+        <Zoomies size="80" stroke="5" bgOpacity="0.1" speed="2" color="#B31B1B" />
+      </div>
+    );
+  }
+
+  if (!user || isError) return <p>User not found</p>;
+
+  // Remount on a different profile so the editing state below starts fresh
+  // rather than carrying over from whoever was shown before.
+  return <ProfilePageContent {...props} user={user} key={user.id} />;
 };
 
 export default ProfilePage;

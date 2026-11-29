@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import {
     User,
@@ -16,31 +16,52 @@ import {
     MultiOpp,
     FeedOrderItem,
 } from './types';
+// Eager: the chrome that is on screen for every route, plus the page a
+// signed-in user lands on. Fetching these as separate chunks would only add a
+// round trip to the thing we are trying to make fast.
+import { Zoomies } from 'ldrs/react';
+import 'ldrs/react/Zoomies.css';
 import Header from './components/Header';
 import BottomNav from './components/BottomNav';
 import OpportunitiesPage from './pages/OpportunitiesPage';
-import OpportunitySearchPage from './pages/OpportunitySearchPage';
-import MyOpportunitiesPage from './pages/MyOpportunitiesPage';
-import AdminPage from './pages/AdminPage';
-import OpportunityDetailPage from './pages/OpportunityDetailPage';
-import GroupDetailPage from './pages/GroupDetailPage';
-import LeaderboardPage from './pages/LeaderboardPage';
-import ProfilePage from './pages/ProfilePage';
-import NotificationsPage from './pages/NotificationsPage';
-import GroupsPage from './pages/GroupsPage';
-import CreateOpportunityPage from './pages/CreateOpportunityPage';
-import { initialBadges } from './data/initialData'; // Using initial data for badges
-import AboutUsPage from './pages/AboutUs';
-import PostRegistrationOrgSetup from './components/PostRegistrationOrgSetup';
-import InvitePage from './pages/InvitePage';
-import MultiOppPage from './pages/MultiOppPage';
-import Waiver from './pages/Waiver';
 import CarpoolPopup from './components/CarpoolPopup';
-import CarpoolPage from './pages/CarpoolPage';
-import HomePage from './pages/HomePage';
-import ServiceJournal from './pages/ServiceJournal';
-import AllOpportunitiesPage from './pages/AllOpportunitiesPage';
+import { initialBadges } from './data/initialData'; // Using initial data for badges
+
+/*
+ * Every other route is split out.
+ *
+ * These were all static imports, so signing in downloaded the admin console,
+ * the opportunity editor, the spreadsheet export and the marketing pages
+ * before the feed could render — one ~890KB script to parse and execute
+ * before first paint. Now each arrives when its route is actually visited.
+ */
+const OpportunitySearchPage = lazy(() => import('./pages/OpportunitySearchPage'));
+const MyOpportunitiesPage = lazy(() => import('./pages/MyOpportunitiesPage'));
+const AdminPage = lazy(() => import('./pages/AdminPage'));
+const OpportunityDetailPage = lazy(() => import('./pages/OpportunityDetailPage'));
+const GroupDetailPage = lazy(() => import('./pages/GroupDetailPage'));
+const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
+const GroupsPage = lazy(() => import('./pages/GroupsPage'));
+const CreateOpportunityPage = lazy(() => import('./pages/CreateOpportunityPage'));
+const AboutUsPage = lazy(() => import('./pages/AboutUs'));
+const PostRegistrationOrgSetup = lazy(() => import('./components/PostRegistrationOrgSetup'));
+const InvitePage = lazy(() => import('./pages/InvitePage'));
+const MultiOppPage = lazy(() => import('./pages/MultiOppPage'));
+const Waiver = lazy(() => import('./pages/Waiver'));
+const CarpoolPage = lazy(() => import('./pages/CarpoolPage'));
+const ServiceJournal = lazy(() => import('./pages/ServiceJournal'));
+const AllOpportunitiesPage = lazy(() => import('./pages/AllOpportunitiesPage'));
+
 import { useState } from "react";
+
+/** Shown while a split route's chunk is in flight. */
+const RouteFallback: React.FC = () => (
+    <div className="flex items-start justify-center pt-20" role="status" aria-label="Loading page">
+        <Zoomies size="80" stroke="5" bgOpacity="0.1" speed="2" color="#B31B1B" />
+    </div>
+);
 
 interface AppRouterProps {
     currentUser: User;
@@ -49,7 +70,6 @@ interface AppRouterProps {
     appError: string | null;
     pendingRequestCount: number;
     handleLogout: () => void;
-    students: User[];
     opportunities: Opportunity[];
     oppsLoading: boolean;
     // setOpportunities: React.Dispatch<React.SetStateAction<Opportunity[] | []>>;
@@ -67,7 +87,6 @@ interface AppRouterProps {
     joinOrgViaInvite: (orgId: number) => Promise<boolean>;
     leaveOrg: (orgId: number) => void;
     handleSendFriendRequest: (friendId: number) => void;
-    leaderboardUsers: User[];
     handleSignUp: (opportunityId: number) => void;
     handleUnSignUp: (
         opportunityId: number,
@@ -108,7 +127,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
     appError,
     pendingRequestCount,
     handleLogout,
-    students,
     opportunities,
     // setOpportunities,
     multiopp,
@@ -138,7 +156,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
     getFriendsForUser,
     handleRequestResponse,
     createOrg,
-    leaderboardUsers,
     popupMessage,
     closePopup,
     showCarpoolPopup,
@@ -160,7 +177,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                 // setOpportunities={setOpportunities}
                 organizations={organizations}
                 setOrganizations={setOrganizations}
-                allUsers={students}
             />
         );
     };
@@ -210,7 +226,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                 points={userPoints}
                 pendingRequestCount={pendingRequestCount}
                 onLogout={handleLogout}
-                allUsers={students}
                 allOrgs={organizations}
                 opportunities={opportunities}
                 friendshipsData={friendshipsData}
@@ -220,6 +235,7 @@ const AppRouter: React.FC<AppRouterProps> = ({
             />
 
             <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12">
+                <Suspense fallback={<RouteFallback />}>
                 <Routes>
                     {/* Opportunities */}
                     <Route
@@ -231,7 +247,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                                 invisibleMultioppIds={invisibleMultioppIds}
                                 opportunities={opportunities}
                                 oppsLoading={oppsLoading}
-                                students={students}
                                 allOrgs={organizations}
                                 signups={signups}
                                 currentUser={currentUser}
@@ -252,7 +267,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                         element={
                             <OpportunitySearchPage
                                 opportunities={opportunities}
-                                students={students}
                                 allOrgs={organizations}
                                 currentUser={currentUser}
                                 handleSignUp={handleSignUp}
@@ -270,7 +284,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                         element={
                             <MyOpportunitiesPage
                                 opportunities={opportunities}
-                                students={students}
                                 allOrgs={organizations}
                                 currentUser={currentUser}
                                 handleSignUp={handleSignUp}
@@ -343,7 +356,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                         element={
                             <OpportunityDetailPage
                                 opportunities={opportunities}
-                                students={students}
                                 signups={signups}
                                 currentUser={currentUser}
                                 handleSignUp={handleSignUp}
@@ -360,7 +372,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                         path="/group-detail/:id"
                         element={
                             <GroupDetailPage
-                                allUsers={students}
                                 allOrgs={organizations}
                                 opportunities={opportunities}
                                 signups={signups}
@@ -376,7 +387,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                         path="/leaderboard"
                         element={
                             <LeaderboardPage
-                                allUsers={leaderboardUsers}
                                 allOrgs={organizations}
                                 signups={signups}
                                 opportunities={opportunities}
@@ -397,7 +407,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                         path="/profile/:id"
                         element={
                             <ProfilePage
-                                students={students}
                                 signups={signups}
                                 organizations={organizations}
                                 opportunities={opportunities}
@@ -423,7 +432,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                         element={
                             <NotificationsPage
                                 friendshipsData={friendshipsData}
-                                allUsers={students}
                                 handleRequestResponse={handleRequestResponse}
                                 currentUser={currentUser}
                             />
@@ -464,7 +472,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                         element={
                             <MultiOppPage
                                 opportunities={opportunities}
-                                users={students}
                                 multiopps={multiopp}
                                 currentUser={currentUser}
                                 allOrgs={organizations}
@@ -478,7 +485,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                         element={
                             <MultiOppPage
                                 opportunities={opportunities}
-                                users={students}
                                 multiopps={multiopp}
                                 currentUser={currentUser}
                                 allOrgs={organizations}
@@ -492,7 +498,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                         element={
                             <MultiOppPage
                                 opportunities={opportunities}
-                                users={students}
                                 multiopps={multiopp}
                                 currentUser={currentUser}
                                 allOrgs={organizations}
@@ -506,7 +511,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                         element={
                             <MultiOppPage
                                 opportunities={opportunities}
-                                users={students}
                                 multiopps={multiopp}
                                 currentUser={currentUser}
                                 allOrgs={organizations}
@@ -520,7 +524,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
                         element={
                             <MultiOppPage
                                 opportunities={opportunities}
-                                users={students}
                                 multiopps={multiopp}
                                 currentUser={currentUser}
                                 allOrgs={organizations}
@@ -556,6 +559,7 @@ const AppRouter: React.FC<AppRouterProps> = ({
                     {/* Default Redirect */}
                     <Route path="/" element={<Navigate to="/opportunities" replace />} />
                 </Routes>
+                </Suspense>
             </main>
 
             {/* Bottom Navigation */}
