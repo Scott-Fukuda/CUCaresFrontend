@@ -18,6 +18,7 @@ const Register = lazy(() => import('./components/Register'));
 const HomePage = lazy(() => import('./pages/HomePage'));
 const AboutUsPage = lazy(() => import('./pages/AboutUs'));
 const ExplorePage = lazy(() => import('./pages/ExplorePage'));
+const PostOpportunityPage = lazy(() => import('./pages/PostOpportunityPage'));
 
 interface AuthFlowProps {
   handleGoogleSignIn: () => void;
@@ -146,6 +147,19 @@ const AuthFlow: React.FC<AuthFlowProps> = ({
           * from a text message, say — lands here. Send them to sign in and hold on
           * to where they were going, rather than dropping them on the home page.
           */}
+        {/*
+          * Nonprofits, not students: no account, and deliberately NOT behind
+          * DeepLinkSignIn below. Someone who clicks "I need volunteers" on the
+          * home page should land on the form, not on a sign-in wall.
+          */}
+        <Route path="/post-opportunity" element={
+          <div>
+            <HomeHeader />
+            <div style={{ paddingTop: '60px' }}>
+              <PostOpportunityPage />
+            </div>
+          </div>
+        } />
         <Route path="*" element={<DeepLinkSignIn redirectState={getRedirectState()} />} />
       </Routes>
       </Suspense>

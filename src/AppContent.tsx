@@ -25,6 +25,7 @@ import {
   signOut,
   initializeFirebase,
 } from './firebase-config';
+import { hasProvenEmail } from './utils/emailProof';
 import { useNavigate, useLocation } from 'react-router-dom';
 import AuthFlow from './AuthFlow';
 import AppRouter from './AppRouter';
@@ -348,12 +349,30 @@ const AppContent: React.FC = () => {
       //console.log('Firebase sign-in successful:', firebaseUser.email);
 
       const email = firebaseUser.email.toLowerCase();
-      const hasCampusDomain = email.endsWith('@cornell.edu') || email.endsWith('@ithaca.edu');
 
-      // A campus address is approved by virtue of its domain, so the approval
-      // list only needs consulting for everyone else. This used to be fetched
-      // on every sign-in and then read only in the branches below, putting a
-      // whole round trip in front of the common case for nothing.
+      /*
+       * A campus address is approved by virtue of its domain — but only once
+       * we know the address is really theirs.
+       *
+       * The domain shortcut was written when Google was the only way in, so
+       * the address had always been authenticated by Google before it got
+       * here. That assumption is invisible in the code and silently false for
+       * any provider where the user types their own address: an unverified
+       * `ejm376@cornell.edu` would otherwise be approved by its domain alone,
+       * and the backend resolves admin rights from the token's email claim
+       * (`require_admin` in utils/auth.py), so that is an account takeover and
+       * not merely an unapproved signup.
+       *
+       * Checking the provider here keeps the shortcut tied to the thing that
+       * justifies it, rather than to which button happens to exist today.
+       */
+      const hasCampusDomain =
+        hasProvenEmail(firebaseUser) &&
+        (email.endsWith('@cornell.edu') || email.endsWith('@ithaca.edu'));
+
+      // The approval list only needs consulting for everyone else. It used to
+      // be fetched on every sign-in and then read only in the branches below,
+      // putting a whole round trip in front of the common case for nothing.
       let isApproved = hasCampusDomain;
       if (!hasCampusDomain) {
         try {

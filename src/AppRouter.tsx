@@ -470,6 +470,19 @@ const AppRouter: React.FC<AppRouterProps> = ({
                         }
                     />
 
+                    {/*
+                      * The homepage's nonprofit link, followed by someone who
+                      * is already signed in. They have an account and an org,
+                      * so send them to the normal form rather than the
+                      * no-account one, which would file their event under
+                      * CampusCares and make them re-type contact details the
+                      * app already has.
+                      */}
+                    <Route
+                        path="/post-opportunity"
+                        element={<Navigate to="/create-opportunity" replace />}
+                    />
+
                     {/* Static MultiOp Pages */}
                     <Route
                         path="/the-salvation-army"

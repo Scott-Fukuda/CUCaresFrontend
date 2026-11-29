@@ -17,6 +17,10 @@ export const AUTH_ROUTES = new Set([
   '/about-us',
   '/',
   '/explore',
+  // The public nonprofit form. Like /explore, it's somewhere a signed-out
+  // visitor legitimately sits, so it is not a destination to return to after
+  // signing in -- a nonprofit submitting an event never signs in at all.
+  '/post-opportunity',
 ]);
 
 export const DEFAULT_REDIRECT_PATH = '/opportunities';

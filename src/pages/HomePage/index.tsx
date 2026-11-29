@@ -200,6 +200,17 @@ const HomePage = () => {
                         </div>
                     </div>}
             </div>
+            <div className="nonprofit-cta" data-aos="fade">
+                <p className="cta-text">Are you a nonprofit that needs volunteers?</p>
+                <button
+                    className="cta-btn"
+                    onClick={() => navigate('/post-opportunity')}
+                >
+                    <p>Click here to post an opportunity</p>
+                    <ArrowForwardIcon className="arrow-icon" />
+                </button>
+                <p className="cta-sub">No account needed.</p>
+            </div>
             <div className="page">
                 <div className="header" data-aos='fade'>
                     <h1>IMPACT ROOTED IN COMMUNITY</h1>
@@ -215,7 +226,7 @@ const HomePage = () => {
                                         <p>Total hours contributed</p>
                                     </div>
                                     {!isMobile &&
-                                        <button className='request-btn' onClick={() => navigate('/sign-up')}>
+                                        <button className='request-btn' onClick={() => navigate('/post-opportunity')}>
                                             <p>Request Volunteers</p>
                                             <ArrowForwardIcon className="arrow-icon" />
                                         </button>}
@@ -225,7 +236,7 @@ const HomePage = () => {
                                 </div>
                             </div>
                             {isMobile &&
-                                <button className='request-btn' onClick={() => navigate('/sign-up')}>
+                                <button className='request-btn' onClick={() => navigate('/post-opportunity')}>
                                     <p>Request Volunteers</p>
                                     <ArrowForwardIcon className="arrow-icon" />
                                 </button>
