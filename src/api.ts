@@ -840,6 +840,7 @@ export const resolveSignIn = async (
     // leaving them to work out that reloading would have helped.
     const fresh = await forceRefreshToken(token);
     if (!fresh) throw new Error(EXPIRED_SESSION_MESSAGE);
+    window.location.reload();
 
     try {
       return await attemptSignIn(email, fresh);
