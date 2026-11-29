@@ -120,7 +120,8 @@ export const ourTeam: Member[] = [
     campusOrgs: ['AAIV', 'Cornell Political Union', 'Prep'],
     favoriteService:
       'Through Prison Express, I was able to view artwork created by incarcerated youth and write letters in response. It\'s a powerful way to connect with them, offer encouragement, and create a sense of shared humanity through art and words.',
-    role: 'Chief Marketing Officer',
+    role: 'Marketing Advisor',
+    team: 'Student Advisory Board',
   },
   {
     id: 283,
@@ -130,7 +131,9 @@ export const ourTeam: Member[] = [
     study: 'ILR \'28',
     campusOrgs: ['PAD', 'CIPEC', 'ACLU', 'CFA', 'Cornell Catholic'],
     favoriteService: "Volunteering for my friend's Indonesian Food Bazaar event and bringing together members of my community to celebrate Indonesian culture!",
-    role: 'Communication Manager',
+    role: 'Marketing Manager',
+    team: 'Leadership',
+    subteam: 'Marketing',
   },
   {
     id: 93,
@@ -140,7 +143,8 @@ export const ourTeam: Member[] = [
     study: 'ISST \'28',
     campusOrgs: ['Cru', 'Hack4Impact'],
     favoriteService: "My favorite community service experience is teaching elementary school students music and seeing how proud they are when they can play the songs they love!",
-    role: 'Product Manager',
+    role: 'Technical Advisor',
+    team: 'Student Advisory Board',
   },
   {
     id: 3,
@@ -151,7 +155,9 @@ export const ourTeam: Member[] = [
     campusOrgs: ['TASA', 'KDSAP', 'HEART'],
     favoriteService:
       'Volunteering with HEART to teach elementary school students about health has been one of my most meaningful experiences. Introducing concepts like nutrition, exercise, and wellness at an early age showed me how education can empower young people to make informed choices and build healthier futures.',
-    role: 'Chief Growth Officer',
+    role: 'Chief Financial Officer',
+    team: 'Leadership',
+    subteam: 'Development',
   },
   {
     id: 276,
@@ -161,7 +167,9 @@ export const ourTeam: Member[] = [
     study: 'CS \'28',
     campusOrgs: ['Cru', 'WICC'],
     favoriteService: "Volunteering as a camp counselor for an overnight science camp for 5th graders!",
-    role: 'Lead Mobile Developer (Full Stack)',
+    role: 'Director of Software Engineering',
+    team: 'Leadership',
+    subteam: 'Technical',
   },
   {
     id: 2,
@@ -173,6 +181,8 @@ export const ourTeam: Member[] = [
     favoriteService:
       'Adopt-A-Highway cleanup on a rainy Ithaca day–there\'s something beautiful about digging in the dirt with some of your best friends.',
     role: 'Chief Executive Officer',
+    team: 'Leadership',
+    subteam: 'Development',
   },
   {
     id: 129,
@@ -183,7 +193,8 @@ export const ourTeam: Member[] = [
     campusOrgs: ['Cru', 'Hack4Impact'],
     favoriteService:
       'Helping clean local trails to make them more accessible to the public back in Washington!',
-    role: 'Director of Technical Development',
+    role: 'Technical Advisor',
+    team: 'Student Advisory Board',
   },
   {
     id: 423,
@@ -194,7 +205,9 @@ export const ourTeam: Member[] = [
     campusOrgs: ['Cru', 'WICC', 'Society of Women Engineers'],
     favoriteService:
       "Volunteering to help paint the walls of an old elementary school! It was very heartwarming to see the little cuties' faces light up when the walls were being filled with their wanted drawings 🥰",
-    role: 'Full Stack & Mobile App Developer',
+    role: 'Full-Stack Developer',
+    team: 'Leadership',
+    subteam: 'Technical',
   },
   {
     id: 168,
@@ -205,6 +218,8 @@ export const ourTeam: Member[] = [
     campusOrgs: ['Bethany CCC'],
     favoriteService: "Volunteering at my local elementary school's after-school program!",
     role: 'Frontend Developer',
+    team: 'Leadership',
+    subteam: 'Technical',
   },
   {
     id: 280,
@@ -216,6 +231,8 @@ export const ourTeam: Member[] = [
     favoriteService:
       'Serving tables during the Neighbors Helping Neighbors pasta dinner at St. Catherine of Sienna Church was a great experience. I had a lot of fun interacting with fellow Cornell Students and the Tompkins County community while setting up dinner and serving tables. I got to make new friends and eat great food too. It was one of my first experiences interacting with the community in Ithaca outside of Cornell, so I am grateful for the pleasant introduction to an amazing community by being able to assist with this event!',
     role: 'Outreach Manager',
+    team: 'Leadership',
+    subteam: 'Outreach',
   },
   {
     id: 12,
@@ -236,7 +253,9 @@ export const ourTeam: Member[] = [
     campusOrgs: ['Cru', 'Big Red Buddies', 'Perfect Pair', 'CU Empower', 'Society of Women Engineers'],
     favoriteService:
       'My favorite service experience was coaching 3rd and 4th grade girls\' soccer. All through high school, I was very involved in my town\'s soccer program, including volunteer coaching. Over seven seasons, I had the privilege of watching each girl grow in skill and confidence while also learning to love the game. Building connections with every player and giving them the same fun and educational soccer experience I had as a child was incredibly rewarding. Last year, I even got to see two of the girls I once coached compete in the state semifinals. Watching their growth and continued passion for soccer was one of the most fulfilling moments of my coaching experience.',
-    role: 'Outreach Manager',
+    role: 'Cornell Volunteer Corps Chapter Liaison',
+    team: 'Leadership',
+    subteam: 'Outreach',
   },
   {
     id: 427,
@@ -269,7 +288,9 @@ export const ourTeam: Member[] = [
     campusOrgs: ['Outdoor Odyssey Guide', 'Tradition Fellow'],
     favoriteService:
       'Any time I am able to coach soccer in my hometown Buffalo, New York. There is something so special to me giving back to a community that has shaped me into the person I am today.',
-    role: 'Director of Partnerships',
+    role: 'Chief Growth Officer',
+    team: 'Leadership',
+    subteam: 'Development',
   },
   {
     id: 15,
@@ -280,6 +301,8 @@ export const ourTeam: Member[] = [
     campusOrgs: ['Cru', 'CUAir'],
     favoriteService: 'Moving couches with the boys in Tyvek suits in the rain 😤',
     role: 'Chief Technology Officer',
+    team: 'Leadership',
+    subteam: 'Technical',
   },
   {
     id: 384,
@@ -291,6 +314,8 @@ export const ourTeam: Member[] = [
     favoriteService:
       'Spending each summer supporting community food access efforts to low-income families in my hometown!',
     role: 'Outreach Manager',
+    team: 'Leadership',
+    subteam: 'Outreach',
   },
   {
     id: 199,
@@ -300,7 +325,9 @@ export const ourTeam: Member[] = [
     study: 'ILR \'28',
     campusOrgs: ['CULSR', 'M&A Club', 'Moot Court'],
     favoriteService: "Volunteering at multiple after-school programs at my local middle schools!",
-    role: 'Brand Strategy Manager',
+    role: 'Marketing Manager',
+    team: 'Leadership',
+    subteam: 'Marketing',
   },
   {
     id: 17,
@@ -312,6 +339,8 @@ export const ourTeam: Member[] = [
     favoriteService:
       "My favorite community service experience was volunteering at my town's public library. Over the summer, I helped organize events and worked with children on a variety of activities. I particularly enjoyed playing games with them, such as chess, checkers, ping pong. I was even able to improve my own arts and crafts skills while assisting with creative sessions. Volunteering at my town's library was an especially rewarding experience because it gave me the opportunity to engage with the youth in my community. Witnessing their passion and enthusiasm for learning new skills made me optimistic about the bright future of my town!",
     role: 'Chief Strategy Officer',
+    team: 'Leadership',
+    subteam: 'Outreach',
   },
   {
     id: 58,
@@ -322,7 +351,9 @@ export const ourTeam: Member[] = [
     campusOrgs: ['Cornell Webdev', 'Cornell Class Councils', 'Cornell Beef Cattle Club'],
     favoriteService:
       "My favorite community service experience was tutoring high school students in multiple subjects. I ran a tutoring club at my high school for three years, where I worked with peers to help students with any subjects they were struggling with.",
-    role: 'Full Stack Developer',
+    role: 'Full-Stack Developer',
+    team: 'Leadership',
+    subteam: 'Technical',
   }
 ];
 

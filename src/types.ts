@@ -237,6 +237,9 @@ export const genderOptions = [
 
 export const academicLevelOptions = ['Undergraduate', 'Graduate', 'Faculty'];
 
+export type MemberTeam = 'Leadership' | 'Student Advisory Board';
+export type MemberSubteam = 'Development' | 'Marketing' | 'Outreach' | 'Technical';
+
 export interface Member {
   id: number;
   name: string;
@@ -246,6 +249,13 @@ export interface Member {
   campusOrgs: string[];
   favoriteService: string;
   role: string;
+  /**
+   * Team as of the FA26 people database. Past members keep their entry but have
+   * no team, and the About Us page only lists people who have one.
+   */
+  team?: MemberTeam;
+  /** Subteam within Leadership. The advisory board has no subteams. */
+  subteam?: MemberSubteam;
 }
 
 export interface Quote {

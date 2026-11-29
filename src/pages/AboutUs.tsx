@@ -1,7 +1,45 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Member, User } from '../types';
+import { Member, MemberSubteam, MemberTeam, User } from '../types';
 import { ourTeam } from '../data/initialData';
 import { useNavigate } from 'react-router-dom';
+
+// The order sections appear in. Each is a team, optionally narrowed to one
+// subteam; the advisory board has no subteams so it renders as a single group.
+const TEAM_SECTIONS: { team: MemberTeam; subteam?: MemberSubteam; heading: string }[] = [
+  { team: 'Leadership', subteam: 'Development', heading: 'Development' },
+  { team: 'Leadership', subteam: 'Marketing', heading: 'Marketing' },
+  { team: 'Leadership', subteam: 'Outreach', heading: 'Outreach' },
+  { team: 'Leadership', subteam: 'Technical', heading: 'Technical' },
+  { team: 'Student Advisory Board', heading: 'Student Advisory Board' },
+];
+
+const isChief = (member: Member) => member.role.trim().startsWith('Chief');
+
+// Names that sit at the front of their subteam's non-Chief run, in this order.
+// Elisa runs engineering day to day, so she follows the CTO rather than falling
+// in with the rest of the developers.
+const PINNED_AFTER_CHIEFS = ['Elisa Pan'];
+
+/**
+ * Members of one section: Chief roles first, then any pinned names, then
+ * everyone else in roster order. Sorting a copy keeps `ourTeam` untouched.
+ */
+const membersOf = (team: MemberTeam, subteam: MemberSubteam | undefined, all: Member[]) =>
+  all
+    .filter((m) => m.team === team && m.subteam === subteam)
+    .map((member, index) => ({ member, index }))
+    .sort((a, b) => {
+      const chief = Number(isChief(b.member)) - Number(isChief(a.member));
+      if (chief !== 0) return chief;
+      const rank = (m: Member) => {
+        const i = PINNED_AFTER_CHIEFS.indexOf(m.name);
+        return i === -1 ? PINNED_AFTER_CHIEFS.length : i;
+      };
+      const pinned = rank(a.member) - rank(b.member);
+      if (pinned !== 0) return pinned;
+      return a.index - b.index;
+    })
+    .map(({ member }) => member);
 
 const TeamMemberCard: React.FC<{ member: Member }> = ({ member }) => {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -181,28 +219,44 @@ const AboutUsPage: React.FC<AboutUsProps> = ({ currentUser }) => {
             <div className="w-24 h-1 bg-cornell-red mx-auto mb-8"></div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {teamMembers.map((member) => (
-              <div
-                key={member.id}
-                className="clickable-card"
-                role="button"
-                tabIndex={0}
-                onClick={() => {
-                  if (!currentUser) return;
-                  navigate(`/profile/${member.id}`);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter' && e.key !== ' ') return;
-                  e.preventDefault();
-                  if (!currentUser) return;
-                  navigate(`/profile/${member.id}`);
-                }}
-              >
-                <TeamMemberCard member={member} />
+          {TEAM_SECTIONS.map(({ team, subteam, heading }) => {
+            const members = membersOf(team, subteam, teamMembers);
+            if (members.length === 0) return null;
+
+            return (
+              <div key={`${team}-${subteam ?? 'all'}`} className="mb-12 last:mb-0">
+                <div className="flex items-center gap-4 mb-6">
+                  <h3 className="text-xl md:text-2xl font-bold text-gray-900 whitespace-nowrap">
+                    {heading}
+                  </h3>
+                  <div className="h-px bg-gray-200 flex-1" />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {members.map((member) => (
+                    <div
+                      key={member.id}
+                      className="clickable-card"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => {
+                        if (!currentUser) return;
+                        navigate(`/profile/${member.id}`);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter' && e.key !== ' ') return;
+                        e.preventDefault();
+                        if (!currentUser) return;
+                        navigate(`/profile/${member.id}`);
+                      }}
+                    >
+                      <TeamMemberCard member={member} />
+                    </div>
+                  ))}
+                </div>
               </div>
-            ))}
-          </div>
+            );
+          })}
         </section>
 
         {/* Call to Action */}
