@@ -146,8 +146,19 @@ const signOutStaleSession = async (): Promise<void> => {
 const authenticatedRequest = async (endpoint: string, options: RequestInit = {}) => {
   const { headers, ...restOptions } = options;
 
+  // What the most recent attempt actually carried. A 401 means something very
+  // different depending on these, and the retry path below cannot tell the
+  // cases apart without them:
+  //   token, refused        -> the session is genuinely over
+  //   no token, but a user  -> Firebase refused to mint one (revoked/disabled)
+  //   no token, no user     -> nobody is signed in; the 401 is correct
+  let sentWithToken = false;
+  let hadFirebaseUser = false;
+
   const send = async (forceRefresh: boolean) => {
     const token = await getFirebaseToken(forceRefresh);
+    sentWithToken = Boolean(token);
+    hadFirebaseUser = Boolean(auth.currentUser);
 
     const authHeaders: Record<string, string> = {};
     if (token) {
@@ -175,14 +186,32 @@ const authenticatedRequest = async (endpoint: string, options: RequestInit = {})
     } catch (retryError) {
       if (!(retryError instanceof ApiError) || retryError.status !== 401) throw retryError;
 
+      /*
+       * Nobody was signed in, so the request went out with no Authorization
+       * header at all and the backend was right to refuse it. That is not a
+       * session going stale, and treating it as one did real damage: it fired
+       * on every signed-out page load (the org list is the only thing the
+       * explore page fetches that still requires auth), and the sign-out below
+       * then raced the popup sign-in that was in flight -- so arriving at the
+       * app for the first time showed "please refresh this page" until the
+       * visitor did exactly that.
+       */
+      if (!sentWithToken && !hadFirebaseUser) throw retryError;
+
+      /*
+       * No token, but Firebase still holds a user: it refused to mint one,
+       * which is what a revoked, disabled or deleted account looks like from
+       * here. That is a dead session rather than an anonymous request, so it
+       * takes the sign-out below -- otherwise the user sits in a signed-in
+       * looking app where every request fails.
+       */
+
       // A freshly minted token was refused too, so the session really is over.
       // Signing out lets the auth subscription in AppContent put them on the
       // sign-in page, instead of leaving them on a page that cannot load.
       console.warn('Session rejected after refreshing the token:', endpoint);
       await signOutStaleSession();
-      window.location.reload();
-      // throw new ApiError(EXPIRED_SESSION_MESSAGE, 401, retryError.body);
-      
+      throw new ApiError(EXPIRED_SESSION_MESSAGE, 401, retryError.body);
     }
   }
 };
@@ -1275,6 +1304,30 @@ export const getPublicOrgs = async (): Promise<Organization[]> => {
 const publicSubmissionError = async (response: Response, fallback: string) => {
   const info = await response.json().catch(() => null);
   return new Error(info?.message || fallback);
+};
+
+/**
+ * Stores an image for a public submission.
+ *
+ * Separate from uploadProfilePicture because /upload now requires a token: it
+ * was open to anyone, which made it free file hosting on our S3 bucket. This
+ * route takes no token but is rate limited per IP alongside the submissions.
+ */
+export const uploadPublicImage = async (file: File): Promise<string> => {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await fetch(`${ENDPOINT_URL}/api/public/upload`, {
+    method: 'POST',
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw await publicSubmissionError(response, 'Failed to upload image');
+  }
+
+  const result = await response.json();
+  return result.url;
 };
 
 export const createPublicOpportunity = async (formData: FormData): Promise<Opportunity> => {

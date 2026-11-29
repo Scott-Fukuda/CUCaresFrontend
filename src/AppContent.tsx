@@ -213,9 +213,18 @@ const AppContent: React.FC = () => {
     enabled: !!currentUser,
   });
 
+  /*
+   * Gated, unlike the opportunity and multiopp queries above: those endpoints
+   * are public, but /orgs/approved still requires auth, so signed out this
+   * could only ever come back 401. Running it anyway meant every signed-out
+   * visitor took a guaranteed failure, and because the key never changed it
+   * stayed failed after signing in -- the error outlived the condition that
+   * caused it. Keyed on nothing, `enabled` is what makes it run on sign-in.
+   */
   const { data: organizations = [], error: orgsError } = useQuery({
     queryKey: ORGANIZATIONS_KEY,
     queryFn: api.getApprovedOrgs,
+    enabled: !!currentUser,
   });
 
   const { data: friendshipsData = null } = useQuery<FriendshipsResponse | null>({
@@ -269,10 +278,21 @@ const AppContent: React.FC = () => {
    * leaderboard or friend list shouldn't blank the whole page.
    */
   const appError = useMemo(() => {
+    // Nothing here is fatal to a visitor who is not signed in: they are on the
+    // home, explore or sign-in page, which do not need this data. Blanking
+    // those pages over it is how a failed org fetch used to replace the whole
+    // app with an error while the user was still signing in.
+    if (!currentUser) return null;
+
     const failure = oppsError ?? orgsError;
     if (!failure) return null;
+
+    // A 401 is handled by signing the stale session out, which lands the user
+    // back on sign-in; showing a dead-end banner on top of that helps nobody.
+    if (failure instanceof api.ApiError && failure.status === 401) return null;
+
     return (failure as Error).message || 'Failed to load app data. Please try again later.';
-  }, [oppsError, orgsError]);
+  }, [currentUser, oppsError, orgsError]);
   const [authView, setAuthView] = useState<AuthView>('login');
 
   // Popup State

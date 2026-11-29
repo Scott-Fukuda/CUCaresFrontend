@@ -327,21 +327,17 @@ const CreateOpportunityPage: React.FC<CreateOpportunityPageProps> = ({
       // Upload image first if selected
       let imageUrl = clonedOpportunityData?.imageUrl || ''; // ✅ default to cloned image if present
 
-      // Upload image first if user selected a new one
+      // Upload image first if user selected a new one.
+      //
+      // This used to call the upload twice over -- once into an unused
+      // `uploadResponse`, then again for the URL -- so every image was stored
+      // in S3 twice. With the public route rate limited per IP, the wasted
+      // second call would also spend a nonprofit's submission budget.
       if (imageFile) {
-        const imageFormData = new FormData();
-        imageFormData.append('file', imageFile);
-
         try {
-          const file = imageFormData.get('file') as File;
-          const uploadResponse = await api.uploadProfilePicture(file);
-
-          try {
-            imageUrl = await api.uploadProfilePicture(file);
-            // Replace cloned image with new uploaded one
-          } catch (error) {
-            console.error('Failed to upload image:', error);
-          }
+          imageUrl = publicMode
+            ? await api.uploadPublicImage(imageFile)
+            : await api.uploadProfilePicture(imageFile);
         } catch (uploadError: any) {
           console.error('Image upload error:', uploadError);
           setError(`Image upload failed: ${uploadError.message}`);
