@@ -1,5 +1,5 @@
 import { Announcement, User, MinimalUser, Opportunity, Organization, SignUp, Car, Friendship, FriendshipStatus, FriendshipsResponse, MiniOpp, MultiOpp, Waiver, Ride, FeedOrderItem, FeedOrderResponse } from './types';
-import { auth } from './firebase-config';
+import { auth, signOut as firebaseSignOut } from './firebase-config';
 import { canUnregisterFromOpportunity } from './utils/timeUtils';
 import { subscribe } from 'diagnostics_channel';
 
@@ -26,16 +26,58 @@ export const formatRegistrationDate = (date: Date = new Date()): string => {
 
 const ENDPOINT_URL = import.meta.env.VITE_ENDPOINT_URL;
 
-// Helper to get Firebase token
-const getFirebaseToken = async (): Promise<string | null> => {
+/** What the user is told once a fresh token has been tried and still failed. */
+export const EXPIRED_SESSION_MESSAGE = 'Your session has expired. Please sign in again.';
+
+/**
+ * An API failure that still knows its HTTP status.
+ *
+ * `request` used to collapse every failure into `new Error(body.message)`,
+ * which threw away the status — so nothing downstream could tell a 401 from a
+ * 500, and an expired token surfaced to the user as whatever wording the
+ * backend happened to use ("Please provide a valid Firebase ID token").
+ */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly body: any;
+
+  constructor(message: string, status: number, body: any) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.body = body;
+  }
+}
+
+/**
+ * Waits for Firebase to finish restoring the session from storage.
+ *
+ * `auth.currentUser` is null for the first moments after a page load, and an
+ * authenticated request firing in that window used to go out with no
+ * Authorization header at all and come back 401.
+ */
+const waitForFirebaseAuth = async (): Promise<void> => {
   try {
+    const ready = (auth as any).authStateReady;
+    if (typeof ready === 'function') await ready.call(auth);
+  } catch (error) {
+    console.warn('Waiting for Firebase auth failed:', error);
+  }
+};
+
+// Helper to get Firebase token
+const getFirebaseToken = async (forceRefresh = false): Promise<string | null> => {
+  try {
+    // Don't give up just because the session hasn't been restored yet.
+    if (!auth.currentUser) await waitForFirebaseAuth();
+
     const currentUser = auth.currentUser;
     if (currentUser) {
-      const token = await currentUser.getIdToken();
-      return token;
-    } else {
-      console.warn('No Firebase user found');
+      // `forceRefresh` asks Firebase for a new token rather than the cached
+      // one, which is what reloading the page used to accomplish by hand.
+      return await currentUser.getIdToken(forceRefresh);
     }
+    console.warn('No Firebase user found');
   } catch (error) {
     console.warn('Failed to get Firebase token:', error);
   }
@@ -60,7 +102,7 @@ const request = async (endpoint: string, options: RequestInit = {}) => {
   if (!res.ok) {
     const errorInfo = await res.json().catch(() => ({ message: res.statusText }));
     console.error('API error:', errorInfo);
-    throw new Error(errorInfo.message || 'An API error occurred');
+    throw new ApiError(errorInfo.message || 'An API error occurred', res.status, errorInfo);
   }
 
   // For DELETE requests or other methods that might not return a body
@@ -77,25 +119,70 @@ const request = async (endpoint: string, options: RequestInit = {}) => {
 };
 
 // Authenticated request helper that includes Firebase token
+/**
+ * Ends a session the backend will no longer accept.
+ *
+ * Firebase still believes the user is signed in — it is the backend that has
+ * rejected them — so without this they would sit on a page whose every request
+ * fails, with no indication that signing in again is what's needed.
+ */
+const signOutStaleSession = async (): Promise<void> => {
+  try {
+    await firebaseSignOut();
+  } catch (error) {
+    console.warn('Could not sign out the stale session:', error);
+  }
+};
+
+/**
+ * Makes a request as the signed-in user, renewing the token if it is refused.
+ *
+ * Every authenticated endpoint goes through here, and a 401 used to surface to
+ * the user as whatever the backend put in `message` — for a missing or expired
+ * token that reads "Please provide a valid Firebase ID token", which tells them
+ * nothing they can act on. A 401 means the request was rejected before it did
+ * anything, so retrying it is safe even for a POST.
+ */
 const authenticatedRequest = async (endpoint: string, options: RequestInit = {}) => {
-  const token = await getFirebaseToken();
   const { headers, ...restOptions } = options;
 
-  const authHeaders: Record<string, string> = {};
-  if (token) {
-    authHeaders['Authorization'] = `Bearer ${token}`;
-    //console.log('Adding Authorization header to request:', endpoint);
-  } else {
-    console.warn('No Firebase token available for authenticated request:', endpoint);
-  }
+  const send = async (forceRefresh: boolean) => {
+    const token = await getFirebaseToken(forceRefresh);
 
-  return request(endpoint, {
-    ...restOptions,
-    headers: {
-      ...authHeaders,
-      ...headers,
-    },
-  });
+    const authHeaders: Record<string, string> = {};
+    if (token) {
+      authHeaders['Authorization'] = `Bearer ${token}`;
+    } else {
+      console.warn('No Firebase token available for authenticated request:', endpoint);
+    }
+
+    return request(endpoint, {
+      ...restOptions,
+      headers: {
+        ...authHeaders,
+        ...headers,
+      },
+    });
+  };
+
+  try {
+    return await send(false);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error;
+
+    try {
+      return await send(true);
+    } catch (retryError) {
+      if (!(retryError instanceof ApiError) || retryError.status !== 401) throw retryError;
+
+      // A freshly minted token was refused too, so the session really is over.
+      // Signing out lets the auth subscription in AppContent put them on the
+      // sign-in page, instead of leaving them on a page that cannot load.
+      console.warn('Session rejected after refreshing the token:', endpoint);
+      await signOutStaleSession();
+      throw new ApiError(EXPIRED_SESSION_MESSAGE, 401, retryError.body);
+    }
+  }
 };
 
 // TEST LOGIN ENDPOINT
@@ -686,9 +773,6 @@ export type SignInResolution =
  * which worked only because reloading makes Firebase mint a new token. Asking
  * for one directly does the same thing without losing what they were doing.
  */
-/** What the user is told once a fresh token has been tried and still failed. */
-export const EXPIRED_SESSION_MESSAGE = 'Your session has expired. Please sign in again.';
-
 const isStaleTokenError = (error: unknown): boolean => {
   const message = error instanceof Error ? error.message : String(error ?? '');
   return message.startsWith(STALE_TOKEN_PREFIX);
