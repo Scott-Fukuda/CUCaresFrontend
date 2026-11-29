@@ -27,7 +27,7 @@ export const formatRegistrationDate = (date: Date = new Date()): string => {
 const ENDPOINT_URL = import.meta.env.VITE_ENDPOINT_URL;
 
 /** What the user is told once a fresh token has been tried and still failed. */
-export const EXPIRED_SESSION_MESSAGE = 'Your session has expired. Please sign in again.';
+export const EXPIRED_SESSION_MESSAGE = 'Please refresh this page.';
 
 /**
  * An API failure that still knows its HTTP status.
@@ -135,58 +135,6 @@ const signOutStaleSession = async (): Promise<void> => {
 };
 
 /**
- * Set while a reload is being used to recover a session the backend rejected.
- *
- * Per-tab: one reload per tab, cleared only when the user is signed out. It
- * deliberately survives other requests succeeding, because when one endpoint
- * is being refused the rest of the page still loads fine.
- */
-const STALE_RELOAD_KEY = 'campuscares:staleSessionReload';
-
-/**
- * Forgets a past reload, so the next session gets its own one.
- *
- * Only called once the user has been signed out. It must not be driven by a
- * request succeeding: when a single endpoint is the one being refused, the
- * other calls on the page still succeed, and clearing the flag on those turned
- * the reload into an endless refresh loop — 149 reloads and 575 requests in
- * testing before anything stopped it.
- */
-const clearStaleReloadFlag = (): void => {
-  try {
-    sessionStorage.removeItem(STALE_RELOAD_KEY);
-  } catch {
-    // Storage is unavailable in some privacy modes; nothing to clean up.
-  }
-};
-
-/**
- * Reloads the page to recover a rejected session, at most once.
- *
- * Reloading re-runs the whole Firebase bootstrap, which in practice clears
- * states that refreshing the token alone does not. The flag is what keeps it
- * from becoming an endless refresh loop against a backend that is never going
- * to accept this session: the second time through, the caller signs out
- * instead. Returns whether a reload was started.
- */
-const reloadOnceForStaleSession = (): boolean => {
-  if (typeof window === 'undefined') return false;
-
-  try {
-    if (sessionStorage.getItem(STALE_RELOAD_KEY)) return false;
-    sessionStorage.setItem(STALE_RELOAD_KEY, '1');
-  } catch {
-    // Without storage there is no way to tell a first attempt from a tenth,
-    // so don't reload at all rather than risk looping.
-    return false;
-  }
-
-  console.warn('Reloading to recover a rejected session');
-  window.location.reload();
-  return true;
-};
-
-/**
  * Makes a request as the signed-in user, renewing the token if it is refused.
  *
  * Every authenticated endpoint goes through here, and a 401 used to surface to
@@ -227,23 +175,11 @@ const authenticatedRequest = async (endpoint: string, options: RequestInit = {})
     } catch (retryError) {
       if (!(retryError instanceof ApiError) || retryError.status !== 401) throw retryError;
 
+      // A freshly minted token was refused too, so the session really is over.
+      // Signing out lets the auth subscription in AppContent put them on the
+      // sign-in page, instead of leaving them on a page that cannot load.
       console.warn('Session rejected after refreshing the token:', endpoint);
-
-      // A fresh token was refused too. Reloading restarts the Firebase
-      // bootstrap from scratch, which recovers this where a token refresh on
-      // its own does not.
-      if (reloadOnceForStaleSession()) {
-        // The page is on its way out. Never settling keeps callers from
-        // rendering an error in the moment before it goes.
-        return new Promise<never>(() => {});
-      }
-
-      // The reload has already been tried and the session is still refused, so
-      // it really is over. Signing out lets the auth subscription in
-      // AppContent put them on the sign-in page, instead of leaving them on a
-      // page that cannot load.
       await signOutStaleSession();
-      clearStaleReloadFlag();
       throw new ApiError(EXPIRED_SESSION_MESSAGE, 401, retryError.body);
     }
   }
