@@ -236,7 +236,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
                             <img
                               src={getProfilePictureUrl(user.profile_image, user.photoURL)}
                               alt=""
-                              className="h-9 w-9 rounded-full object-cover"
+                              className="h-9 w-9 flex-shrink-0 rounded-full object-cover"
                             />
                             <p className="font-semibold text-gray-800">{user.name}</p>
                           </div>

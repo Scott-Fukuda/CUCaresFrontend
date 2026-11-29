@@ -181,6 +181,7 @@
                             overflow: hidden;
                             width: 20px;
                             height: 20px;
+                            flex-shrink: 0;
                             border-color: $red;
                             border-width: 1.5px;
                             background-color: rgba(211, 211, 211, 0.45);
@@ -201,6 +202,7 @@
                             border-radius: 50%;
                             width: 20px;
                             height: 20px;
+                            flex-shrink: 0;
                             border-color: darkgray;
                             border-width: 1.5px;
                             color: rgb(83, 83, 83)

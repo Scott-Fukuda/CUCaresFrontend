@@ -249,6 +249,20 @@ export const updateUser = (id: number, data: object): Promise<User> => {
   });
 };
 
+/**
+ * Grant or revoke admin access for a user. Admin-only.
+ *
+ * `admin` is deliberately not writable through PUT /api/users — a client must
+ * not be able to promote itself — so this is the only path for it. The backend
+ * also refuses to let an admin revoke their own access.
+ */
+export const setUserAdmin = (userId: number, admin: boolean): Promise<User> => {
+  return authenticatedRequest(`/users/${userId}/admin`, {
+    method: 'PUT',
+    body: JSON.stringify({ admin }),
+  });
+};
+
 export const updateSubscription = async (
   userId: number,
   subscribed: boolean
@@ -1522,13 +1536,27 @@ export const getUserAllTimeOpps = async (userId: number, includeUpcoming = false
     const opps = Array.isArray(response) ? response : (response.opportunities || []);
 
     return opps.map((opp: any) => {
-      // The service-journal endpoint sends ISO-8601 Eastern wall clock
-      // ("2026-11-10T09:00:00"), which is already the date and time to show.
-      // Split the string instead of going through Date, which would reinterpret
-      // it in the viewer's timezone and shift the day for early/late events.
-      const [datePart, timePart] = String(opp.date || '').split('T');
-      const dateOnly = datePart || '';
-      const timeOnly = (timePart || '00:00:00').slice(0, 8);
+      // `date` is a UTC instant (ISO-8601 with an offset). The endpoint also
+      // sends the Eastern local date and time already split out, so prefer
+      // those and only convert as a fallback for older responses.
+      let dateOnly = opp.local_date || '';
+      let timeOnly = opp.local_time || '';
+      if (!dateOnly || !timeOnly) {
+        const easternDateStr = new Date(opp.date).toLocaleString('en-US', {
+          timeZone: 'America/New_York',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        });
+        const [datePart, timePart] = easternDateStr.split(', ');
+        const [month, day, year] = datePart.split('/');
+        dateOnly = `${year}-${month}-${day}`;
+        timeOnly = timePart;
+      }
 
       const transformedInvolvedUsers = (opp.involved_users || []).map((u: any) => ({
         id: u.id,

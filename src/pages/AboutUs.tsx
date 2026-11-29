@@ -65,14 +65,14 @@ const TeamMemberCard: React.FC<{ member: Member }> = ({ member }) => {
             <img
               src={member.picture}
               alt={member.name}
-              className="w-24 h-24 rounded-full object-cover mx-auto border-4 border-cornell-red/20"
+              className="w-24 h-24 flex-shrink-0 rounded-full object-cover mx-auto border-4 border-cornell-red/20"
               onError={(e) => {
                 const target = e.target as HTMLImageElement;
                 target.src = '/default-profile.png';
               }}
             />
           ) : (
-            <div className="w-24 h-24 rounded-full bg-cornell-red/10 mx-auto flex items-center justify-center border-4 border-cornell-red/20">
+            <div className="w-24 h-24 flex-shrink-0 rounded-full bg-cornell-red/10 mx-auto flex items-center justify-center border-4 border-cornell-red/20">
               <span className="text-2xl font-bold text-cornell-red">
                 {member.name
                   .split(' ')

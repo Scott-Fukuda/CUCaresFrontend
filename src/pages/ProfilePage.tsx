@@ -231,7 +231,7 @@ const ProfilePage: React.FC<ProfilePageProps> = (props) => {
               <img
                 src={getProfilePictureUrl(user.profile_image, user.photoURL)}
                 alt={user.name}
-                className="w-32 h-32 rounded-full mx-auto mb-4 border-4 border-cornell-red object-cover"
+                className="w-32 h-32 flex-shrink-0 rounded-full mx-auto mb-4 border-4 border-cornell-red object-cover"
               />
               {isCurrentUser && (
                 <label
@@ -586,7 +586,7 @@ const ProfilePage: React.FC<ProfilePageProps> = (props) => {
                     <img
                       src={getProfilePictureUrl(friend.profile_image, friend.photoURL)}
                       alt={friend.name}
-                      className="w-16 h-16 rounded-full mb-2 border-2 border-cornell-red object-cover"
+                      className="w-16 h-16 flex-shrink-0 rounded-full mb-2 border-2 border-cornell-red object-cover"
                     />
                     <span className="text-sm font-medium text-center">{friend.name}</span>
                   </div>

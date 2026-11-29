@@ -21,11 +21,11 @@ const FriendAvatarStack: React.FC<FriendAvatarStackProps> = ({ friends, max = 3 
           src={getProfilePictureUrl(friend.profile_image, friend.photoURL)}
           alt={friend.name}
           title={friend.name}
-          className="h-7 w-7 rounded-full border-2 border-white object-cover bg-gray-200 -ml-2 first:ml-0"
+          className="h-7 w-7 flex-shrink-0 rounded-full border-2 border-white object-cover bg-gray-200 -ml-2 first:ml-0"
         />
       ))}
       {overflow > 0 && (
-        <span className="h-7 w-7 -ml-2 rounded-full border-2 border-white bg-gray-200 text-gray-700 text-xs font-semibold flex items-center justify-center">
+        <span className="h-7 w-7 flex-shrink-0 -ml-2 rounded-full border-2 border-white bg-gray-200 text-gray-700 text-xs font-semibold flex items-center justify-center">
           +{overflow}
         </span>
       )}

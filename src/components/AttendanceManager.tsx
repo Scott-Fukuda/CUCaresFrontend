@@ -192,7 +192,7 @@ const AttendanceManager: React.FC<AttendanceManagerProps> = ({
                 <img
                   src={api.getProfilePictureUrl(participant.profile_image, participant.photoURL)}
                   alt={participant.name}
-                  className="w-10 h-10 rounded-full object-cover"
+                  className="w-10 h-10 flex-shrink-0 rounded-full object-cover"
                 />
                 <div>
                   <p className="font-medium text-gray-900">{participant.name}</p>
