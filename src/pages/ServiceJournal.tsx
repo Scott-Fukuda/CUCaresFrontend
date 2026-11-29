@@ -9,8 +9,11 @@ import OppLookup from "../components/OppLookup";
 type ServiceJournalEntry = {
   id: number;
   name: string;
-  // ISO-8601 Eastern wall clock, e.g. "2026-11-10T09:00:00"
+  // UTC instant, ISO-8601 with an offset, e.g. "2026-11-10T14:00:00+00:00"
   date: string;
+  // The same moment as Eastern local date/time, split by the backend
+  local_date?: string;
+  local_time?: string;
   duration: number;
   // Credited hours: the runtime recorded at attendance when there is one,
   // otherwise the scheduled duration. Computed by the backend.
@@ -18,12 +21,16 @@ type ServiceJournalEntry = {
   attended: boolean;
 };
 
-// Render the event date without letting the viewer's timezone shift the day.
-const formatJournalDate = (isoDate: string): string => {
-  const [datePart] = String(isoDate || '').split('T');
-  const [year, month, day] = (datePart || '').split('-');
-  if (!year || !month || !day) return datePart || '';
-  return `${Number(month)}/${Number(day)}/${year}`;
+// Show the event's own Eastern date, so the viewer's timezone can't move it a
+// day. Uses the backend's local_date when present, otherwise converts the UTC
+// instant rather than falling back to the browser's zone.
+const formatJournalDate = (entry: { date: string; local_date?: string }): string => {
+  if (entry.local_date) {
+    const [year, month, day] = entry.local_date.split('-');
+    if (year && month && day) return `${Number(month)}/${Number(day)}/${year}`;
+  }
+  if (!entry.date) return '';
+  return new Date(entry.date).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
 };
 
 interface ServiceJournalProps {
@@ -142,7 +149,7 @@ const ServiceJournal: React.FC<ServiceJournalProps> = ({ currentUser, allOrgs, a
                 <td className="border p-2 text-center">{opp.id}</td>
                 <td className="border p-2">{opp.name}</td>
                 <td className="border p-2">
-                  {formatJournalDate(opp.date)}
+                  {formatJournalDate(opp)}
                 </td>
                 <td className="border p-2 text-center">{(opp.hours ?? opp.duration / 60).toFixed(2)}</td>
                 <td className="border p-2 text-center">
