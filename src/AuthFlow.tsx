@@ -19,9 +19,16 @@ const HomePage = lazy(() => import('./pages/HomePage'));
 const AboutUsPage = lazy(() => import('./pages/AboutUs'));
 const ExplorePage = lazy(() => import('./pages/ExplorePage'));
 const PostOpportunityPage = lazy(() => import('./pages/PostOpportunityPage'));
+const FinishSignInPage = lazy(() => import('./pages/FinishSignInPage'));
+const RequestAccessPage = lazy(() => import('./pages/RequestAccessPage'));
 
 interface AuthFlowProps {
   handleGoogleSignIn: () => void;
+  /**
+   * Runs the same post-sign-in checks the Google path runs -- approval gate,
+   * account lookup, redirect -- for a user who arrived by email link.
+   */
+  handleEmailLinkSignIn: (email: string) => Promise<void>;
   isLoading: boolean;
   handleRegister: (firstName: string, lastName: string, phone: string, gender: string, graduationYear: string, academicLevel: string, major: string, birthday: string, car_seats: number, subscribed: boolean, heard_about?: string) => void;
   authError: string | null;
@@ -53,6 +60,7 @@ const DeepLinkSignIn: React.FC<{ redirectState: RedirectState }> = ({ redirectSt
 
 const AuthFlow: React.FC<AuthFlowProps> = ({
   handleGoogleSignIn,
+  handleEmailLinkSignIn,
   handleRegister,
   authError,
   isLoading,
@@ -160,6 +168,16 @@ const AuthFlow: React.FC<AuthFlowProps> = ({
             </div>
           </div>
         } />
+        {/*
+          * Where an emailed sign-in link lands, and where someone who proved
+          * their address but is not on the approved list is sent. Both sit
+          * above the catch-all so neither is swallowed by DeepLinkSignIn.
+          */}
+        <Route
+          path="/finish-sign-in"
+          element={<FinishSignInPage onSignedIn={handleEmailLinkSignIn} />}
+        />
+        <Route path="/request-access" element={<RequestAccessPage />} />
         <Route path="*" element={<DeepLinkSignIn redirectState={getRedirectState()} />} />
       </Routes>
       </Suspense>

@@ -1356,6 +1356,55 @@ export const createPublicMultiOpportunity = async (formData: FormData): Promise<
   return response.json();
 };
 
+// --- Access requests (non-students) ---
+//
+// Signing in proves who you are; these decide whether you are let in. The
+// backend takes the email from the verified token rather than the body, so a
+// request always refers to an address the requester controls.
+
+export interface AccessRequest {
+  id: number;
+  email: string;
+  name: string;
+  about: string;
+  connection: string | null;
+  status: 'pending' | 'approved' | 'denied';
+  created_at: string | null;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+}
+
+export const submitAccessRequest = async (data: {
+  name: string;
+  about: string;
+  connection: string;
+}): Promise<AccessRequest> =>
+  authenticatedRequest('/email-approval-requests', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+
+/** The signed-in address's own latest request, for showing its status. */
+export const getMyAccessRequest = async (): Promise<AccessRequest | null> => {
+  const response = await authenticatedRequest('/email-approval-requests/mine');
+  return response.request ?? null;
+};
+
+export const getAccessRequests = async (status?: string): Promise<AccessRequest[]> => {
+  const query = status ? `?status=${encodeURIComponent(status)}` : '';
+  const response = await authenticatedRequest(`/email-approval-requests${query}`);
+  return response.requests || [];
+};
+
+export const reviewAccessRequest = async (
+  id: number,
+  status: 'approved' | 'denied'
+): Promise<AccessRequest> =>
+  authenticatedRequest(`/email-approval-requests/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify({ status }),
+  });
+
 // --- Attendance ---
 // PUT /api/attendance for marking attendance
 export const markAttendance = async (data: {

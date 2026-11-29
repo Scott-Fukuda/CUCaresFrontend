@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { loginTest } from '../../api';
+import { sendSignInLink } from '../../firebase-config';
 import { User } from '../../types';
 import { RedirectState, consumeIntendedPath, resolveRedirectPath } from '../../utils/authRedirect';
 import './index.scss';
@@ -46,6 +47,32 @@ const Login: React.FC<LoginProps> = ({ onGoogleSignIn, error, isLoading, setCurr
   }
 
   const ver = mode == 'login' ? 'in' : 'up';
+
+  /*
+   * The email-link path, for people without a Cornell or IC Google account.
+   * Kept visually secondary to the Google button: students are the common
+   * case and should not have to choose.
+   */
+  const [emailMode, setEmailMode] = useState(false);
+  const [email, setEmail] = useState('');
+  const [linkSent, setLinkSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+
+  const handleSendLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSending(true);
+    setLinkError(null);
+
+    try {
+      await sendSignInLink(email);
+      setLinkSent(true);
+    } catch (err: any) {
+      setLinkError(err.message || 'Could not send the link.');
+    } finally {
+      setSending(false);
+    }
+  };
 
   return (
     <div className="login" key={mode}>
@@ -93,6 +120,68 @@ const Login: React.FC<LoginProps> = ({ onGoogleSignIn, error, isLoading, setCurr
               </>
             )}
           </button>
+
+          <div className="login-divider-simple">
+            <span>or</span>
+          </div>
+
+          {linkSent ? (
+            <div className="login-link-sent">
+              <p className="login-link-sent__title">Check your inbox</p>
+              <p>
+                We sent a sign-in link to <b>{email}</b>. Open it on this device and you're in.
+              </p>
+              <button
+                type="button"
+                className="login-link-again"
+                onClick={() => {
+                  setLinkSent(false);
+                  setLinkError(null);
+                }}
+              >
+                Use a different email
+              </button>
+            </div>
+          ) : emailMode ? (
+            <form className="login-email-form" onSubmit={handleSendLink}>
+              <p className="login-email-hint">
+                Not a Cornell or IC student? Sign in with your email instead — we'll send you a
+                one-time link, no password to remember.
+              </p>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoFocus
+                placeholder="you@organization.org"
+                className="login-email-input"
+              />
+              {linkError && <p className="login-email-error">{linkError}</p>}
+              <button
+                type="submit"
+                disabled={sending}
+                className="login-button login-button--primary"
+              >
+                {sending ? 'Sending...' : 'Email me a sign-in link'}
+              </button>
+              <button
+                type="button"
+                className="login-link-again"
+                onClick={() => setEmailMode(false)}
+              >
+                Back
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setEmailMode(true)}
+              className="login-button login-button--google"
+            >
+              Sign {ver} with email
+            </button>
+          )}
 
           {mode == 'login' ? (
             <div className="subq">

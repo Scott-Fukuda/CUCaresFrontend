@@ -13,6 +13,9 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
   inMemoryPersistence,
+  sendSignInLinkToEmail,
+  isSignInWithEmailLink,
+  signInWithEmailLink,
 } from 'firebase/auth';
 
 export interface FirebaseUser {
@@ -183,6 +186,125 @@ export const signInWithGoogle = async (): Promise<FirebaseUser> => {
     }
     console.error('Firebase sign-in error:', error);
     throw new Error('Sign-in failed. Please try again.');
+  }
+};
+
+/*
+ * Email-link (passwordless) sign-in, for people without a Cornell or IC
+ * Google account -- nonprofit staff, community partners, alumni.
+ *
+ * Deliberately a link rather than an emailed password: the link is one-time
+ * and expires, so nothing reusable is left sitting in the inbox, and there is
+ * no credential for us to store, leak, or have to reset. Firebase marks these
+ * users emailVerified, which is what `hasProvenEmail` keys on, so an address
+ * signed in this way is proven in exactly the sense the approval gate means.
+ *
+ * Signing in this way does not grant access. It proves who you are; the
+ * approval list decides whether you are let in.
+ */
+
+/** Where the emailed link comes back to. */
+const emailLinkRedirectUrl = () => `${window.location.origin}/finish-sign-in`;
+
+/**
+ * The address the link was requested for.
+ *
+ * Firebase requires it again when completing sign-in, specifically so that a
+ * link forwarded to someone else cannot sign them in silently. Stored per-tab
+ * rather than globally; if it is missing -- another device, another browser --
+ * the finish page asks for it instead.
+ */
+const EMAIL_FOR_LINK_KEY = 'campuscares:emailForSignInLink';
+
+export const rememberEmailForLink = (email: string): void => {
+  try {
+    window.localStorage.setItem(EMAIL_FOR_LINK_KEY, email);
+  } catch {
+    // Private mode and blocked storage are survivable: the finish page asks.
+  }
+};
+
+export const readEmailForLink = (): string | null => {
+  try {
+    return window.localStorage.getItem(EMAIL_FOR_LINK_KEY);
+  } catch {
+    return null;
+  }
+};
+
+export const clearEmailForLink = (): void => {
+  try {
+    window.localStorage.removeItem(EMAIL_FOR_LINK_KEY);
+  } catch {
+    // Nothing to do; the value is only ever a convenience.
+  }
+};
+
+/** Sends the one-time sign-in link. */
+export const sendSignInLink = async (email: string): Promise<void> => {
+  const address = email.trim().toLowerCase();
+
+  try {
+    await sendSignInLinkToEmail(auth, address, {
+      url: emailLinkRedirectUrl(),
+      handleCodeInApp: true,
+    });
+    rememberEmailForLink(address);
+  } catch (error: any) {
+    if (error.code === 'auth/invalid-email') {
+      throw new Error('That does not look like a valid email address.');
+    }
+    if (error.code === 'auth/operation-not-allowed') {
+      // Firebase console setting, not anything the visitor can fix.
+      console.error('Email link sign-in is not enabled in Firebase:', error);
+      throw new Error('Email sign-in is not available right now. Please contact ejm376@cornell.edu.');
+    }
+    if (error.code === 'auth/too-many-requests') {
+      throw new Error('Too many attempts. Please wait a few minutes and try again.');
+    }
+    console.error('Failed to send sign-in link:', error);
+    throw new Error('Could not send the sign-in link. Please try again.');
+  }
+};
+
+/** Whether the current URL is a sign-in link Firebase will accept. */
+export const isEmailSignInLink = (url: string = window.location.href): boolean => {
+  try {
+    return isSignInWithEmailLink(auth, url);
+  } catch {
+    return false;
+  }
+};
+
+/** Completes an email-link sign-in and returns the user. */
+export const completeEmailLinkSignIn = async (
+  email: string,
+  url: string = window.location.href
+): Promise<FirebaseUser> => {
+  try {
+    const result = await signInWithEmailLink(auth, email.trim().toLowerCase(), url);
+    const user = result.user;
+
+    clearEmailForLink();
+
+    return {
+      email: user.email || '',
+      displayName: user.displayName || '',
+      photoURL: user.photoURL || '',
+      uid: user.uid,
+      getIdToken: () => user.getIdToken(),
+      providerId: user.providerData[0]?.providerId || 'password',
+      emailVerified: user.emailVerified,
+    };
+  } catch (error: any) {
+    if (error.code === 'auth/invalid-action-code' || error.code === 'auth/expired-action-code') {
+      throw new Error('That sign-in link has expired or was already used. Please request a new one.');
+    }
+    if (error.code === 'auth/invalid-email') {
+      throw new Error('That email does not match the one the link was sent to.');
+    }
+    console.error('Email link sign-in failed:', error);
+    throw new Error('Could not complete sign-in. Please request a new link.');
   }
 };
 

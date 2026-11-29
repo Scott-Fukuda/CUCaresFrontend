@@ -355,19 +355,16 @@ const AppContent: React.FC = () => {
     }
   }, [currentUser]);
 
-  // Google Sign-In Handler
-  const handleGoogleSignIn = async () => {
-    //console.log('handleGoogleSignIn called');
-    setAuthError(null);
-    setIsLoading(true);
-
-    try {
-      // Trigger Firebase Google sign-in popup
-      //console.log('Triggering Firebase sign-in...');
-      const firebaseUser = await signInWithGoogle();
-      console.log("Google photo:", firebaseUser.photoURL);
-      //console.log('Firebase sign-in successful:', firebaseUser.email);
-
+  /**
+   * Everything that happens once Firebase has signed someone in, whichever way
+   * they did it.
+   *
+   * Shared by the Google popup and the email link deliberately: the approval
+   * gate, the account lookup and the redirect are the same decisions in both
+   * cases, and a second copy of them is a second place for the gate to drift.
+   */
+  const completeSignIn = async (firebaseUser: FirebaseUser) => {
+    {
       const email = firebaseUser.email.toLowerCase();
 
       /*
@@ -405,17 +402,25 @@ const AppContent: React.FC = () => {
           setIsLoading(false);
           await signOut();
           // navigate('/login');
-          return 'non approved';
+          return;
         }
 
         if (!isApproved) {
-          setAuthError(
-            'Your email is not approved for this platform. Please contact ejm376@cornell.edu for access.'
-          );
+          /*
+           * Not signed out, unlike before. They stay signed in to Firebase so
+           * the access request they are about to fill in can be made with a
+           * real token -- which is what lets the backend take the address from
+           * the token rather than the form, so nobody can request access for
+           * an address that is not theirs.
+           *
+           * Staying signed in grants nothing: the API refuses an unapproved
+           * address (require_approved_email), and currentUser is left unset,
+           * so the app itself never renders.
+           */
           setIsLoading(false);
-          await signOut();
-          // navigate('/login');
-          return 'non approved';
+          setAuthError(null);
+          navigate('/request-access', { replace: true });
+          return;
         }
       }
 
@@ -434,9 +439,52 @@ const AppContent: React.FC = () => {
         setAuthView('register');
         navigate('/register', { state: getAuthRedirectState() });
       }
+    }
+  };
+
+  // Google Sign-In Handler
+  const handleGoogleSignIn = async () => {
+    setAuthError(null);
+    setIsLoading(true);
+
+    try {
+      const firebaseUser = await signInWithGoogle();
+      await completeSignIn(firebaseUser);
     } catch (e: any) {
       console.error('Google sign-in error:', e);
       setAuthError(e.message || 'Google sign-in failed. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  /**
+   * The same thing, for someone who arrived by email link. Sign-in already
+   * happened on the finish page, so this picks up from the Firebase user.
+   */
+  const handleEmailLinkSignIn = async (_email: string) => {
+    setAuthError(null);
+    setIsLoading(true);
+
+    try {
+      const user = auth.currentUser;
+      if (!user || !user.email) {
+        throw new Error('Sign-in did not complete. Please request a new link.');
+      }
+
+      await completeSignIn({
+        email: user.email,
+        displayName: user.displayName || '',
+        photoURL: user.photoURL || '',
+        uid: user.uid,
+        getIdToken: () => user.getIdToken(),
+        providerId: user.providerData[0]?.providerId || 'password',
+        emailVerified: user.emailVerified,
+      });
+    } catch (e: any) {
+      console.error('Email link sign-in error:', e);
+      setAuthError(e.message || 'Sign-in failed. Please try again.');
+      navigate('/login', { replace: true });
     } finally {
       setIsLoading(false);
     }
@@ -1214,6 +1262,7 @@ const AppContent: React.FC = () => {
         />
       ) : (
         <AuthFlow
+          handleEmailLinkSignIn={handleEmailLinkSignIn}
           handleGoogleSignIn={handleGoogleSignIn}
           handleRegister={handleRegister}
           authError={authError}

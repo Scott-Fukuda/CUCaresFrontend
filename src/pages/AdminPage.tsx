@@ -338,6 +338,10 @@ const AdminPage: React.FC<AdminPageProps> = ({
   const [unapprovedOpportunities, setUnapprovedOpportunities] = useState<Opportunity[]>([]);
   const [approvedOpportunitiesCount, setApprovedOpportunitiesCount] = useState<number>(0);
   const [unapprovedOrganizations, setUnapprovedOrganizations] = useState<Organization[]>([]);
+  // Access requests from people who proved an address but are not on the
+  // approved list -- nonprofit staff, partners, alumni.
+  const [accessRequests, setAccessRequests] = useState<api.AccessRequest[]>([]);
+  const [reviewingId, setReviewingId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isLoadingToken, setIsLoadingToken] = useState(false);
@@ -385,15 +389,17 @@ const AdminPage: React.FC<AdminPageProps> = ({
         setLoading(true);
         setError(null);
 
-        const [opportunities, organizations, approvedCount] = await Promise.all([
+        const [opportunities, organizations, approvedCount, requests] = await Promise.all([
           api.getUnapprovedOpportunities(),
           api.getUnapprovedOrgs(),
           api.getApprovedOpportunitiesCount(),
+          api.getAccessRequests('pending'),
         ]);
 
         setUnapprovedOpportunities(opportunities);
         setUnapprovedOrganizations(organizations);
         setApprovedOpportunitiesCount(approvedCount);
+        setAccessRequests(requests);
       } catch (err: any) {
         console.error('Error fetching unapproved data:', err);
         setError(err.message || 'Failed to fetch unapproved data');
@@ -884,7 +890,31 @@ const promptAndDownloadCsv = async () => {
 };
 
 
-  const pendingCount = unapprovedOpportunities.length + unapprovedOrganizations.length;
+  /** Approve or deny an access request, removing it from the pending list. */
+  const handleReviewAccessRequest = async (
+    id: number,
+    status: 'approved' | 'denied'
+  ) => {
+    const original = [...accessRequests];
+    setReviewingId(id);
+
+    // Optimistic, matching how the other approvals here behave; restored below
+    // if the call fails so the row does not silently vanish.
+    setAccessRequests((prev) => prev.filter((r) => r.id !== id));
+
+    try {
+      await api.reviewAccessRequest(id, status);
+    } catch (err: any) {
+      console.error('Error reviewing access request:', err);
+      setError(err.message || 'Failed to update the request');
+      setAccessRequests(original);
+    } finally {
+      setReviewingId(null);
+    }
+  };
+
+  const pendingCount =
+    unapprovedOpportunities.length + unapprovedOrganizations.length + accessRequests.length;
   const activeTabMeta = ADMIN_TABS.find((tab) => tab.id === activeTab);
 
   return (
@@ -1100,6 +1130,77 @@ const promptAndDownloadCsv = async () => {
               </button>
             </div>
           )}
+
+          {/* Access Requests */}
+          <div className="mb-12">
+            <h2 className="text-2xl font-semibold text-gray-900 mb-1">
+              Access Requests ({accessRequests.length})
+            </h2>
+            <p className="text-sm text-gray-600 mb-4">
+              People who signed in with an email link but are not on the approved list. They have
+              already proven they control the address; approving adds it to the approved emails.
+            </p>
+
+            {accessRequests.length === 0 ? (
+              <div className="text-center py-8 text-gray-500 bg-white rounded-lg border">
+                <p>No pending access requests.</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {accessRequests.map((req) => (
+                  <div key={req.id} className="bg-white rounded-lg border p-5">
+                    <div className="flex flex-wrap justify-between items-start gap-4">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-gray-900">{req.name}</div>
+                        <a
+                          href={`mailto:${req.email}`}
+                          className="text-sm text-cornell-red hover:underline break-all"
+                        >
+                          {req.email}
+                        </a>
+                        {req.created_at && (
+                          <div className="text-xs text-gray-500 mt-1">
+                            Requested {new Date(req.created_at).toLocaleDateString()}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex gap-2 shrink-0">
+                        <button
+                          onClick={() => handleReviewAccessRequest(req.id, 'approved')}
+                          disabled={reviewingId === req.id}
+                          className="px-4 py-2 bg-cornell-red text-white rounded-lg text-sm font-medium hover:bg-red-800 transition-colors disabled:opacity-50"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          onClick={() => handleReviewAccessRequest(req.id, 'denied')}
+                          disabled={reviewingId === req.id}
+                          className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors disabled:opacity-50"
+                        >
+                          Deny
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 text-sm">
+                      <p className="font-medium text-gray-700">Who they are</p>
+                      <p className="text-gray-800 whitespace-pre-wrap break-words">{req.about}</p>
+                    </div>
+
+                    {req.connection && (
+                      <div className="mt-3 text-sm">
+                        <p className="font-medium text-gray-700">Connection to CampusCares</p>
+                        <p className="text-gray-800 whitespace-pre-wrap break-words">
+                          {req.connection}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* Unapproved Opportunities */}
           <div className="mb-12">
