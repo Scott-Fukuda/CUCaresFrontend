@@ -101,11 +101,14 @@ export const formatDateTimeForBackend = (date: string, time: string): string => 
  */
 export const calculateEndTime = (date: string, time: string, duration: number): string => {
   // Parse the date and time
-  const [year, month, day] = date.split('-').map(Number);
-  const [hours, minutes] = time.split(':').map(Number);
+  const [year, month, day] = (date ?? '').split('-').map(Number);
+  const [hours, minutes] = (time ?? '').split(':').map(Number);
 
   // Create a date object with the start time
   const startDateTime = new Date(year, month - 1, day, hours, minutes);
+  // A record with no usable timestamp would otherwise render the literal
+  // string "Invalid Date" to the user.
+  if (Number.isNaN(startDateTime.getTime())) return '';
 
   // Add the duration in minutes
   const endDateTime = new Date(startDateTime.getTime() + duration * 60 * 1000);

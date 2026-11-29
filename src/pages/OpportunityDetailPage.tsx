@@ -161,25 +161,41 @@ const OpportunityDetailContent: React.FC<OpportunityDetailContentProps> = ({
   const canSignUp = availableSlots > 0 && !isUserSignedUp;
   const allowCarpool = opportunity.allow_carpool;
 
-  // Parse date components manually to avoid timezone issues
-  const [year, month, day] = opportunity.date.split('-').map(Number);
-  const displayDate = new Date(year, month - 1, day).toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  // Parse date components manually to avoid timezone issues. Both fields come
+  // back empty for a timestamp the backend sent unparseable, so neither is
+  // assumed to be there.
+  // `Number('')` is 0, not NaN, so an empty date has to be rejected by shape
+  // rather than by testing the parsed year for finiteness.
+  const dateParts = (opportunity.date ?? '').split('-').map(Number);
+  const hasDate = dateParts.length === 3 && dateParts.every(Number.isFinite) && dateParts[0] > 0;
+  const [year, month, day] = dateParts;
+  const displayDate = hasDate
+    ? new Date(year, month - 1, day).toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    })
+    : 'Not available';
 
   // Parse time correctly for display (already in Eastern Time from backend conversion)
-  const [hours, minutes] = opportunity.time.split(':');
-  const displayTime = new Date(2024, 0, 1, parseInt(hours), parseInt(minutes)).toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
+  const [hours, minutes] = (opportunity.time ?? '').split(':');
+  const displayTime = hours && Number.isFinite(Number(hours))
+    ? new Date(2024, 0, 1, parseInt(hours), parseInt(minutes)).toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+    : '';
 
   // Calculate and format end time (no adjustment needed - time is already Eastern)
-  const displayEndTime = calculateEndTime(opportunity.date, opportunity.time, opportunity.duration);
+  const displayEndTime = hasDate && displayTime
+    ? calculateEndTime(opportunity.date, opportunity.time, opportunity.duration)
+    : '';
+  // Avoids rendering a bare "–" when the record has no usable time.
+  const displayTimeRange = displayTime
+    ? (displayEndTime ? `${displayTime} – ${displayEndTime}` : displayTime)
+    : 'Not available';
 
   // convert GMT → Eastern (accounting for bug)
 
@@ -594,7 +610,12 @@ const OpportunityDetailContent: React.FC<OpportunityDetailContentProps> = ({
   }, [userLookupName, students]);
 
   // Function to format description text with newlines and links
-  const formatDescription = (text: string) => {
+  const formatDescription = (text: string | null | undefined) => {
+    // `Opportunity.description` is typed as a required string, but the backend
+    // can leave it null — and an opportunity with no description used to throw
+    // here, which unmounted the entire app rather than this one block.
+    if (typeof text !== 'string' || text.length === 0) return null;
+
     // Split by newlines and process each line
     const lines = text.split(/\r?\n/); // Handle both \n and \r\n (Windows line endings)
 
@@ -727,7 +748,7 @@ const OpportunityDetailContent: React.FC<OpportunityDetailContentProps> = ({
                 </p>
                 <p>
                   <span className="font-semibold">Time:</span>{' '}
-                  {displayTime} – {displayEndTime}
+                  {displayTimeRange}
                 </p>
                 {opportunity.address && (
                   <p>
@@ -1383,7 +1404,7 @@ const OpportunityDetailContent: React.FC<OpportunityDetailContentProps> = ({
             <div className="bg-white p-6 rounded-2xl shadow-lg">
               <ul className="space-y-4 text-gray-700">
                 <li className="flex items-center gap-3"><CalendarIcon /> <span>{displayDate}</span></li>
-                <li className="flex items-center gap-3"><ClockIcon /> <span>{displayTime} - {displayEndTime}</span></li>
+                <li className="flex items-center gap-3"><ClockIcon /> <span>{displayTimeRange}</span></li>
                 <li className="flex items-center gap-3"><UsersIcon /> <span>{availableSlots} of {opportunity.total_slots} slots remaining</span></li>
                 <li className="flex items-center gap-3"><StarIcon /> <span>{opportunity.points} points</span></li>
               </ul>

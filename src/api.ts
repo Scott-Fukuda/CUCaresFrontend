@@ -149,6 +149,44 @@ export const getUsers = async (): Promise<User[]> => {
 /**
  * Fetch minimal user data (for global state like allUsers/sharedStudents)
  */
+/**
+ * Splits a backend timestamp into the Eastern-time date and time the UI renders.
+ *
+ * An unparseable or missing `date` makes `toLocaleString` return the single
+ * string "Invalid Date", so the old inline version of this — repeated at four
+ * call sites — destructured `undefined` into `time`. Pages then called
+ * `.split(':')` on it and took the whole app down, since nothing catches a
+ * render error. Returning empty strings keeps the failure to one unreadable
+ * date instead.
+ */
+export const splitEasternDateTime = (value: unknown): { date: string; time: string } => {
+  // `new Date(null)` is the epoch rather than an invalid date, so a missing
+  // timestamp would otherwise be displayed as 31 December 1969.
+  if (value === null || value === undefined || value === '') return { date: '', time: '' };
+
+  const dateObj = new Date(value as string);
+  if (Number.isNaN(dateObj.getTime())) return { date: '', time: '' };
+
+  const easternDateStr = dateObj.toLocaleString('en-US', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+
+  // Format: "MM/DD/YYYY, HH:MM:SS"
+  const [datePart, timePart] = easternDateStr.split(', ');
+  const [month, day, year] = (datePart ?? '').split('/');
+  return {
+    date: year && month && day ? `${year}-${month}-${day}` : '',
+    time: timePart ?? '',
+  };
+};
+
 export const getUsersMinimal = async (): Promise<User[]> => {
   const response = await authenticatedRequest('/users/minimal');
   const users = response.users || [];
@@ -579,6 +617,14 @@ export const unregisterFromOrg = (data: { user_id: number; organization_id: numb
   });
 
 // --- Firebase Authentication ---
+
+/**
+ * Marks the failures that a freshly minted token can fix, so `resolveSignIn`
+ * can retry instead of surfacing them. These strings are internal: the user
+ * only ever sees the message `resolveSignIn` settles on.
+ */
+const STALE_TOKEN_PREFIX = 'auth/stale-token:';
+
 export const verifyFirebaseToken = async (token: string) => {
   const response = await fetch(`${ENDPOINT_URL}/api/protected`, {
     method: 'POST',
@@ -604,9 +650,9 @@ export const verifyFirebaseToken = async (token: string) => {
   } else {
     // Handle error responses
     if (responseData.error === 'Authorization header is required') {
-      throw new Error('Authentication failed: Please provide a valid Firebase ID token');
+      throw new Error(`${STALE_TOKEN_PREFIX} no authorization header was sent`);
     } else if (responseData.error === 'Invalid token') {
-      throw new Error('Authentication failed: Token is invalid or expired');
+      throw new Error(`${STALE_TOKEN_PREFIX} the token is invalid or expired`);
     } else {
       throw new Error(responseData.message || 'Authentication failed. Please try again.');
     }
@@ -633,7 +679,38 @@ export type SignInResolution =
   | { status: 'authenticated'; user: User }
   | { status: 'needs-registration' };
 
-export const resolveSignIn = async (
+/**
+ * Whether a failure is the kind a fresh token would fix.
+ *
+ * Both of these used to surface to the user as "Please refresh this page",
+ * which worked only because reloading makes Firebase mint a new token. Asking
+ * for one directly does the same thing without losing what they were doing.
+ */
+/** What the user is told once a fresh token has been tried and still failed. */
+export const EXPIRED_SESSION_MESSAGE = 'Your session has expired. Please sign in again.';
+
+const isStaleTokenError = (error: unknown): boolean => {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return message.startsWith(STALE_TOKEN_PREFIX);
+};
+
+/**
+ * Asks Firebase for a brand-new token instead of the cached one.
+ *
+ * Returns null when there is no signed-in user to mint one for, or when the
+ * token that comes back is the one that just failed.
+ */
+const forceRefreshToken = async (previous: string): Promise<string | null> => {
+  try {
+    const fresh = await auth.currentUser?.getIdToken(true);
+    return fresh && fresh !== previous ? fresh : null;
+  } catch (error) {
+    console.warn('Could not refresh the auth token:', error);
+    return null;
+  }
+};
+
+const attemptSignIn = async (
   email: string,
   token: string
 ): Promise<SignInResolution> => {
@@ -665,6 +742,30 @@ export const resolveSignIn = async (
   return { status: 'needs-registration' };
 };
 
+export const resolveSignIn = async (
+  email: string,
+  token: string
+): Promise<SignInResolution> => {
+  try {
+    return await attemptSignIn(email, token);
+  } catch (error) {
+    if (!isStaleTokenError(error)) throw error;
+
+    // One retry, with a token minted just now. If that fails too the session
+    // is genuinely finished and the caller signs the user out, rather than
+    // leaving them to work out that reloading would have helped.
+    const fresh = await forceRefreshToken(token);
+    if (!fresh) throw new Error(EXPIRED_SESSION_MESSAGE);
+
+    try {
+      return await attemptSignIn(email, fresh);
+    } catch (retryError) {
+      if (isStaleTokenError(retryError)) throw new Error(EXPIRED_SESSION_MESSAGE);
+      throw retryError;
+    }
+  }
+};
+
 export const unregisterForOrg = (data: { user_id: number; organization_id: number }) =>
   request('/unregister-org', {
     method: 'POST',
@@ -681,26 +782,7 @@ export const getOpportunities = async (): Promise<Opportunity[]> => {
       //console.log(`Processing opportunity ${opp.id} - ${opp.name}:`, opp);
 
       // Parse the UTC date string from backend
-      const dateObj = new Date(opp.date);
-
-      // Convert UTC to Eastern Time
-      const easternDateStr = dateObj.toLocaleString('en-US', {
-        timeZone: 'America/New_York',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false
-      });
-
-      // Parse the Eastern time string to extract date and time
-      // Format: "MM/DD/YYYY, HH:MM:SS"
-      const [datePart, timePart] = easternDateStr.split(', ');
-      const [month, day, year] = datePart.split('/');
-      const dateOnly = `${year}-${month}-${day}`; // YYYY-MM-DD format
-      const timeOnly = timePart; // HH:MM:SS format
+      const { date: dateOnly, time: timeOnly } = splitEasternDateTime(opp.date);
 
       // Transform involved_users from backend format to frontend User format
       const transformedInvolvedUsers = (opp.involved_users || []).map((involvedUser: any) => {
@@ -734,7 +816,7 @@ export const getOpportunities = async (): Promise<Opportunity[]> => {
         id: opp.id,
         name: opp.name, // Use name directly from backend
         nonprofit: opp.nonprofit || null, // Use nonprofit from backend, can be null
-        description: opp.description,
+        description: opp.description || '',
         date: dateOnly,
         time: timeOnly,
         duration: opp.duration,
@@ -780,26 +862,7 @@ export const getCurrentOpportunities = async (): Promise<Opportunity[]> => {
       //console.log(`Processing opportunity ${opp.id} - ${opp.name}:`, opp);
 
       // Parse the UTC date string from backend
-      const dateObj = new Date(opp.date);
-
-      // Convert UTC to Eastern Time
-      const easternDateStr = dateObj.toLocaleString('en-US', {
-        timeZone: 'America/New_York',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false
-      });
-
-      // Parse the Eastern time string to extract date and time
-      // Format: "MM/DD/YYYY, HH:MM:SS"
-      const [datePart, timePart] = easternDateStr.split(', ');
-      const [month, day, year] = datePart.split('/');
-      const dateOnly = `${year}-${month}-${day}`; // YYYY-MM-DD format
-      const timeOnly = timePart; // HH:MM:SS format
+      const { date: dateOnly, time: timeOnly } = splitEasternDateTime(opp.date);
 
       // Transform involved_users from backend format to frontend User format
       const transformedInvolvedUsers = (opp.involved_users || []).map((involvedUser: any) => {
@@ -833,7 +896,7 @@ export const getCurrentOpportunities = async (): Promise<Opportunity[]> => {
         id: opp.id,
         name: opp.name, // Use name directly from backend
         nonprofit: opp.nonprofit || null, // Use nonprofit from backend, can be null
-        description: opp.description,
+        description: opp.description || '',
         date: dateOnly,
         time: timeOnly,
         duration: opp.duration,
@@ -874,26 +937,7 @@ export const getOpportunity = async (id: number): Promise<Opportunity> => {
     const opp = await authenticatedRequest(`/opps/${id}`);
 
     // --- Parse date & time ---
-    const dateObj = new Date(opp.date);
-
-    // Convert UTC to Eastern Time
-    const easternDateStr = dateObj.toLocaleString('en-US', {
-      timeZone: 'America/New_York',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false
-    });
-
-    // Parse the Eastern time string to extract date and time
-    // Format: "MM/DD/YYYY, HH:MM:SS"
-    const [datePart, timePart] = easternDateStr.split(', ');
-    const [month, day, year] = datePart.split('/');
-    const dateOnly = `${year}-${month}-${day}`; // YYYY-MM-DD format
-    const timeOnly = timePart; // HH:MM:SS format
+    const { date: dateOnly, time: timeOnly } = splitEasternDateTime(opp.date);
 
     // --- Transform involved users ---
     const transformedInvolvedUsers = (opp.involved_users || []).map((involvedUser: any) => ({
@@ -918,7 +962,7 @@ export const getOpportunity = async (id: number): Promise<Opportunity> => {
       id: opp.id,
       name: opp.name,
       nonprofit: opp.nonprofit || null,
-      description: opp.description,
+      description: opp.description || '',
       date: dateOnly,
       time: timeOnly,
       duration: opp.duration,
@@ -965,26 +1009,7 @@ export const getUnapprovedOpportunities = async (): Promise<Opportunity[]> => {
     // Transform backend data to match frontend expectations (same logic as getOpportunities)
     const transformedOpportunities = (response.opportunities || []).map((opp: any) => {
       // Parse the UTC date string from backend
-      const dateObj = new Date(opp.date);
-
-      // Convert UTC to Eastern Time
-      const easternDateStr = dateObj.toLocaleString('en-US', {
-        timeZone: 'America/New_York',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false
-      });
-
-      // Parse the Eastern time string to extract date and time
-      // Format: "MM/DD/YYYY, HH:MM:SS"
-      const [datePart, timePart] = easternDateStr.split(', ');
-      const [month, day, year] = datePart.split('/');
-      const dateOnly = `${year}-${month}-${day}`; // YYYY-MM-DD format
-      const timeOnly = timePart; // HH:MM:SS format
+      const { date: dateOnly, time: timeOnly } = splitEasternDateTime(opp.date);
 
       // Transform involved users if they exist
       const transformedInvolvedUsers = opp.involved_users ? opp.involved_users.map((involvedUser: any) => {
@@ -1022,7 +1047,7 @@ export const getUnapprovedOpportunities = async (): Promise<Opportunity[]> => {
         id: opp.id,
         name: opp.name,
         nonprofit: opp.nonprofit || null,
-        description: opp.description,
+        description: opp.description || '',
         date: dateOnly,
         time: timeOnly,
         duration: opp.duration,

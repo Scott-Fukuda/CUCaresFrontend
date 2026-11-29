@@ -4,8 +4,13 @@ import type { User } from './types';
 // api.ts initializes Firebase at import time, which needs neither credentials
 // nor a network here — only `auth.currentUser`, consulted when a request has
 // no token of its own. resolveSignIn always passes one explicitly.
+const getIdToken = vi.fn(async () => 'fresh-token');
 vi.mock('./firebase-config', () => ({
-  auth: { currentUser: null },
+  auth: {
+    get currentUser() {
+      return (globalThis as any).__fbUser ?? null;
+    },
+  },
 }));
 
 const ENDPOINT = 'http://127.0.0.1:8000';
@@ -44,10 +49,14 @@ let api: typeof import('./api');
 beforeEach(async () => {
   vi.stubEnv('VITE_ENDPOINT_URL', ENDPOINT);
   calls = [];
+  getIdToken.mockClear();
+  getIdToken.mockImplementation(async () => 'fresh-token');
+  (globalThis as any).__fbUser = { getIdToken };
   api = await import('./api');
 });
 
 afterEach(() => {
+  delete (globalThis as any).__fbUser;
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -114,14 +123,57 @@ describe('resolveSignIn', () => {
     });
   });
 
-  it('rejects when the token does not verify, whatever the other two say', async () => {
+  it('mints a fresh token and retries when the first one is rejected', async () => {
+    // The backend rejects 'bad' but accepts the refreshed token, which is what
+    // telling the user to reload the page used to accomplish by hand.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        calls.push(url);
+        const auth = (init?.headers as Record<string, string> | undefined)?.Authorization;
+        const stale = auth === 'Bearer bad';
+        const { ok, body } = url.includes('/api/protected')
+          ? stale
+            ? { ok: true, body: { status: 'error', error: 'Invalid token' } }
+            : { ok: true, body: authenticated }
+          : route({})(url);
+        return {
+          ok, status: 200, statusText: 'OK',
+          headers: { get: () => 'application/json' },
+          json: async () => body,
+          text: async () => JSON.stringify(body),
+        } as unknown as Response;
+      })
+    );
+
+    const result = await api.resolveSignIn('ada@cornell.edu', 'bad');
+
+    expect(getIdToken).toHaveBeenCalledWith(true); // forced refresh, not the cache
+    expect(result).toMatchObject({ status: 'authenticated', user: { id: 7 } });
+  });
+
+  it('gives up with a clear message when even a fresh token is rejected', async () => {
     vi.stubGlobal(
       'fetch',
       mockFetch(route({ protected: { ok: true, body: { status: 'error', error: 'Invalid token' } } }), calls)
     );
 
     await expect(api.resolveSignIn('ada@cornell.edu', 'bad')).rejects.toThrow(
-      /Token is invalid or expired/
+      api.EXPIRED_SESSION_MESSAGE
+    );
+    expect(getIdToken).toHaveBeenCalledWith(true);
+  });
+
+  it('does not retry when there is no Firebase user to mint a token', async () => {
+    (globalThis as any).__fbUser = null;
+    vi.stubGlobal(
+      'fetch',
+      mockFetch(route({ protected: { ok: true, body: { status: 'error', error: 'Invalid token' } } }), calls)
+    );
+
+    await expect(api.resolveSignIn('ada@cornell.edu', 'bad')).rejects.toThrow(
+      api.EXPIRED_SESSION_MESSAGE
     );
   });
 

@@ -25,6 +25,7 @@ import Header from './components/Header';
 import BottomNav from './components/BottomNav';
 import OpportunitiesPage from './pages/OpportunitiesPage';
 import CarpoolPopup from './components/CarpoolPopup';
+import RouteErrorBoundary from './components/RouteErrorBoundary';
 import { initialBadges } from './data/initialData'; // Using initial data for badges
 
 /*
@@ -163,6 +164,8 @@ const AppRouter: React.FC<AppRouterProps> = ({
     showPopup,
     oppsLoading
 }) => {
+    // Clears the error boundary below when the user navigates elsewhere.
+    const location = useLocation();
     const AdminRoute: React.FC = () => {
         const location = useLocation();
         if (!currentUser.admin) {
@@ -235,6 +238,7 @@ const AppRouter: React.FC<AppRouterProps> = ({
             />
 
             <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12">
+                <RouteErrorBoundary resetKey={location.pathname}>
                 <Suspense fallback={<RouteFallback />}>
                 <Routes>
                     {/* Opportunities */}
@@ -560,6 +564,7 @@ const AppRouter: React.FC<AppRouterProps> = ({
                     <Route path="/" element={<Navigate to="/opportunities" replace />} />
                 </Routes>
                 </Suspense>
+                </RouteErrorBoundary>
             </main>
 
             {/* Bottom Navigation */}
