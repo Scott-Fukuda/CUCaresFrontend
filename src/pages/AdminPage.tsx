@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import InviteLinkGenerator from '../components/InviteLinkGenerator';
 import AnnouncementAdmin from '../components/AnnouncementAdmin';
+import ConfirmDialog from '../components/ConfirmDialog';
 import { Opportunity, Organization, User, MultiOpp, FeedOrderItem, FeedItem } from '../types';
 import * as api from '../api';
 import {
@@ -346,6 +347,20 @@ const AdminPage: React.FC<AdminPageProps> = ({
   const [showEmails, setShowEmails] = useState(false);
   const [approvedEmail, setApprovedEmail] = useState<string>('');
   const [isAddingEmail, setIsAddingEmail] = useState(false);
+
+  // ── Admin access state ─────────────────────────────────────────────────────
+  // Seeded from the allUsers prop so the list renders at once, then refreshed
+  // from the server when the tab opens, since allUsers is loaded at app start
+  // and another admin may have changed things since.
+  const [adminRoster, setAdminRoster] = useState<User[]>(allUsers);
+  const [isRefreshingRoster, setIsRefreshingRoster] = useState(false);
+  const [adminSearch, setAdminSearch] = useState('');
+  const [adminError, setAdminError] = useState<string | null>(null);
+  const [adminNotice, setAdminNotice] = useState<string | null>(null);
+  const [isSavingAdmin, setIsSavingAdmin] = useState(false);
+  // The pending grant/revoke awaiting confirmation. Changing who can approve
+  // events and mark attendance is worth one deliberate extra click.
+  const [pendingAdminChange, setPendingAdminChange] = useState<{ user: User; makeAdmin: boolean } | null>(null);
   const [csvData, setCsvData] = useState<any[]>([]);
   const [isLoadingCsv, setIsLoadingCsv] = useState(false);
   const [showCsv, setShowCsv] = useState(false);
@@ -690,6 +705,79 @@ const AdminPage: React.FC<AdminPageProps> = ({
       setError(`Failed to fetch user emails: ${error.message}`);
     } finally {
       setIsLoadingEmails(false);
+    }
+  };
+
+  // Keep the roster in step with the prop when the app reloads users.
+  useEffect(() => {
+    setAdminRoster(allUsers);
+  }, [allUsers]);
+
+  // Refresh from the server whenever the tab is opened, so one admin sees
+  // another's changes without a full page reload.
+  useEffect(() => {
+    if (activeTab !== 'data') return;
+    let cancelled = false;
+    (async () => {
+      setIsRefreshingRoster(true);
+      try {
+        const fresh = await api.getUsersMinimal();
+        if (!cancelled) setAdminRoster(fresh);
+      } catch (err) {
+        // A failed refresh is not worth an error banner: the seeded list is
+        // still usable, and any stale write is rejected by the backend.
+        console.warn('Could not refresh the admin roster:', err);
+      } finally {
+        if (!cancelled) setIsRefreshingRoster(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [activeTab]);
+
+  const admins = adminRoster
+    .filter((u) => u.admin)
+    .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+  // Only non-admins are searchable — the list above is where you go to remove one.
+  const adminSearchResults = (() => {
+    const q = adminSearch.trim().toLowerCase();
+    if (!q) return [];
+    return adminRoster
+      .filter((u) => !u.admin)
+      .filter((u) =>
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q)
+      )
+      .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+      .slice(0, 8);
+  })();
+
+  const applyAdminChange = async () => {
+    // Guards a double-click on the confirm button, which would otherwise fire
+    // the request twice while the first is still in flight.
+    if (!pendingAdminChange || isSavingAdmin) return;
+    const { user, makeAdmin } = pendingAdminChange;
+
+    setIsSavingAdmin(true);
+    setAdminError(null);
+    setAdminNotice(null);
+    try {
+      await api.setUserAdmin(user.id, makeAdmin);
+      setAdminRoster((prev) =>
+        prev.map((u) => (u.id === user.id ? { ...u, admin: makeAdmin } : u))
+      );
+      setAdminNotice(
+        makeAdmin
+          ? `${user.name} is now an admin.`
+          : `${user.name} is no longer an admin.`
+      );
+      setAdminSearch('');
+      setPendingAdminChange(null);
+    } catch (err: any) {
+      setAdminError(err?.message || 'Could not update admin access. Please try again.');
+      setPendingAdminChange(null);
+    } finally {
+      setIsSavingAdmin(false);
     }
   };
 
@@ -1410,6 +1498,141 @@ const promptAndDownloadCsv = async () => {
 
       {activeTab === 'data' && (
         <>
+      {/* Admin Access Section */}
+      <div className="mb-8 p-6 bg-gray-50 rounded-lg border">
+        <div className="flex items-baseline justify-between gap-4 mb-1">
+          <h2 className="text-xl font-semibold text-gray-900">Admin access</h2>
+          {isRefreshingRoster && (
+            <span className="text-xs text-gray-400">Refreshing…</span>
+          )}
+        </div>
+        <p className="text-sm text-gray-600 mb-4">
+          Admins can approve opportunities and organizations, mark attendance, export
+          data and manage this panel. Only give it to people who need it.
+        </p>
+
+        {adminError && (
+          <div className="mb-4 p-3 bg-red-100 border border-red-300 text-red-700 rounded-lg text-sm">
+            {adminError}
+          </div>
+        )}
+        {adminNotice && (
+          <div className="mb-4 p-3 bg-green-100 border border-green-300 text-green-800 rounded-lg text-sm">
+            {adminNotice}
+          </div>
+        )}
+
+        {/* Current admins */}
+        <h3 className="text-sm font-semibold text-gray-700 mb-2">
+          Current admins ({admins.length})
+        </h3>
+        <ul className="bg-white border border-gray-200 rounded-lg divide-y divide-gray-100 mb-6">
+          {admins.length === 0 && (
+            <li className="px-4 py-3 text-sm text-gray-500">No admins found.</li>
+          )}
+          {admins.map((user) => {
+            const isSelf = user.id === currentUser.id;
+            return (
+              <li key={user.id} className="flex items-center gap-3 px-4 py-3">
+                <img
+                  src={api.getProfilePictureUrl(user.profile_image, user.photoURL)}
+                  alt=""
+                  className="w-8 h-8 rounded-full object-cover flex-shrink-0 bg-gray-100"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-gray-900 truncate">
+                    {user.name}
+                    {isSelf && (
+                      <span className="ml-2 text-xs font-medium text-gray-500">(you)</span>
+                    )}
+                  </p>
+                  <p className="text-xs text-gray-500 truncate">{user.email}</p>
+                </div>
+                {isSelf ? (
+                  // Self-revoke is refused by the backend too — an admin removing
+                  // their own access could lock the panel with nobody left in it.
+                  <span className="text-xs text-gray-400 flex-shrink-0">
+                    Ask another admin to remove you
+                  </span>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setAdminError(null);
+                      setAdminNotice(null);
+                      setPendingAdminChange({ user, makeAdmin: false });
+                    }}
+                    disabled={isSavingAdmin}
+                    className="flex-shrink-0 text-sm bg-white border border-red-300 text-red-700 px-3 py-1 rounded hover:bg-red-50 transition-colors disabled:opacity-50"
+                  >
+                    Remove admin
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+
+        {/* Promote someone */}
+        <h3 className="text-sm font-semibold text-gray-700 mb-2">Make someone an admin</h3>
+        <input
+          type="text"
+          value={adminSearch}
+          onChange={(e) => setAdminSearch(e.target.value)}
+          placeholder="Search users by name or email"
+          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cornell-red focus:border-transparent"
+          disabled={isSavingAdmin}
+        />
+
+        {adminSearch.trim() && (
+          <ul className="mt-3 bg-white border border-gray-200 rounded-lg divide-y divide-gray-100">
+            {adminSearchResults.length === 0 && (
+              <li className="px-4 py-3 text-sm text-gray-500">
+                No matching users who aren't already admins.
+              </li>
+            )}
+            {adminSearchResults.map((user) => (
+              <li key={user.id} className="flex items-center gap-3 px-4 py-3">
+                <img
+                  src={api.getProfilePictureUrl(user.profile_image, user.photoURL)}
+                  alt=""
+                  className="w-8 h-8 rounded-full object-cover flex-shrink-0 bg-gray-100"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-gray-900 truncate">{user.name}</p>
+                  <p className="text-xs text-gray-500 truncate">{user.email}</p>
+                </div>
+                <button
+                  onClick={() => {
+                    setAdminError(null);
+                    setAdminNotice(null);
+                    setPendingAdminChange({ user, makeAdmin: true });
+                  }}
+                  disabled={isSavingAdmin}
+                  className="flex-shrink-0 text-sm bg-cornell-red text-white px-3 py-1 rounded hover:bg-red-800 transition-colors disabled:opacity-50"
+                >
+                  Make admin
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <ConfirmDialog
+        isOpen={pendingAdminChange !== null}
+        title={pendingAdminChange?.makeAdmin ? 'Make this user an admin?' : 'Remove admin access?'}
+        message={
+          pendingAdminChange
+            ? pendingAdminChange.makeAdmin
+              ? `${pendingAdminChange.user.name} (${pendingAdminChange.user.email}) will be able to approve opportunities and organizations, mark attendance, export user data and manage other admins.`
+              : `${pendingAdminChange.user.name} (${pendingAdminChange.user.email}) will lose access to the admin panel. They keep their account and their points.`
+            : ''
+        }
+        confirmLabel={isSavingAdmin ? 'Saving…' : pendingAdminChange?.makeAdmin ? 'Make admin' : 'Remove admin'}
+        onConfirm={applyAdminChange}
+        onCancel={() => setPendingAdminChange(null)}
+      />
+
       {/* Security Token Section */}
 <div className="mb-8 p-6 bg-gray-50 rounded-lg border">
   <h2 className="text-xl font-semibold text-gray-900 mb-4">Security Token</h2>
