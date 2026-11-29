@@ -286,7 +286,7 @@ const GroupDetailPage: React.FC<GroupDetailPageProps> = ({
                       <img
                         src={getProfilePictureUrl(member.profile_image, member.photoURL)}
                         alt={member.name}
-                        className="w-9 h-9 rounded-full object-cover"
+                        className="w-9 h-9 flex-shrink-0 rounded-full object-cover"
                       />
                       <span className="text-sm font-medium text-gray-800">{member.name}</span>
                     </div>

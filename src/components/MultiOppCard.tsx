@@ -254,7 +254,7 @@ const MultiOppCard: React.FC<MultiOppCardProps> = ({
                           src={getProfilePictureUrl(u.profile_image || null, u.photoURL)}
                           alt={u.name}
                           title={u.name}
-                          className="w-6 h-6 rounded-full border-2 border-white object-cover"
+                          className="w-6 h-6 flex-shrink-0 rounded-full border-2 border-white object-cover"
                           onError={(e) => {
                             const target = e.target as HTMLImageElement;
                             if (target.src !== '/backup.jpeg') target.src = '/backup.jpeg';

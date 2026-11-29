@@ -118,7 +118,7 @@ const Header: React.FC<HeaderProps> = (props) => {
             <img
               src={getProfilePictureUrl(user.profile_image, user.photoURL)}
               alt={user.name}
-              className="h-10 w-10 rounded-full object-cover cursor-pointer"
+              className="h-10 w-10 flex-shrink-0 rounded-full object-cover cursor-pointer"
               onClick={() => navigate(`/profile/${user.id}`)}
             />
             {/* <button onClick={onLogout} className="text-sm bg-gray-200 text-gray-700 font-semibold py-2 px-4 rounded-lg hover:bg-gray-300 transition-colors hidden sm:block">

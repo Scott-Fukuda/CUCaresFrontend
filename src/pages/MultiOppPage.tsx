@@ -687,7 +687,7 @@ const MultiOppDetailPage: React.FC<MultiOppDetailPageProps> = ({
                                 <img
                                   src={getProfilePictureUrl(p.profile_image, p.photoURL)}
                                   alt={p.name}
-                                  className="w-6 h-6 rounded-full border border-gray-300 object-cover"
+                                  className="w-6 h-6 flex-shrink-0 rounded-full border border-gray-300 object-cover"
                                 />
                                 <span className="text-sm text-gray-700">{p.name}</span>
                               </div>
