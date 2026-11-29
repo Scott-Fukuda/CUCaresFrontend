@@ -180,8 +180,8 @@ const authenticatedRequest = async (endpoint: string, options: RequestInit = {})
       // sign-in page, instead of leaving them on a page that cannot load.
       console.warn('Session rejected after refreshing the token:', endpoint);
       await signOutStaleSession();
-      console.log("HRHEREHHRE 3");
-      throw new ApiError(EXPIRED_SESSION_MESSAGE, 401, retryError.body);
+      window.location.reload();
+      // throw new ApiError(EXPIRED_SESSION_MESSAGE, 401, retryError.body);
       
     }
   }
@@ -841,13 +841,11 @@ export const resolveSignIn = async (
     // is genuinely finished and the caller signs the user out, rather than
     // leaving them to work out that reloading would have helped.
     const fresh = await forceRefreshToken(token);
-    console.log("HRHEREHHRE 1");
     if (!fresh) throw new Error(EXPIRED_SESSION_MESSAGE);
 
     try {
       return await attemptSignIn(email, fresh);
     } catch (retryError) {
-      console.log("HRHEREHHRE 2");
       if (isStaleTokenError(retryError)) throw new Error(EXPIRED_SESSION_MESSAGE);
       throw retryError;
     }
