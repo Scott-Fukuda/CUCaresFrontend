@@ -8,6 +8,20 @@ import './index.scss';
 import AOS from 'aos';
 import 'aos/dist/aos.css';
 
+/**
+ * Hidden for now.
+ *
+ * Firebase's Spark plan caps email-link sign-ins at five a day, which is not
+ * enough to be usable -- and it is a Firebase Auth quota, so pointing Firebase
+ * at our own Mailgun SMTP does not lift it. Everything behind this flag works;
+ * flip it to true once the project is on Blaze, which raises the cap to
+ * 25,000 a day.
+ *
+ * The /request-access path is deliberately left reachable: a non-campus Google
+ * account still lands there, so the approval flow keeps working without this.
+ */
+const EMAIL_LINK_SIGN_IN_ENABLED = false;
+
 interface LoginProps {
   onGoogleSignIn: () => void;
   error: string | null;
@@ -121,6 +135,8 @@ const Login: React.FC<LoginProps> = ({ onGoogleSignIn, error, isLoading, setCurr
             )}
           </button>
 
+          {EMAIL_LINK_SIGN_IN_ENABLED && (
+            <>
           <div className="login-divider-simple">
             <span>or</span>
           </div>
@@ -181,6 +197,8 @@ const Login: React.FC<LoginProps> = ({ onGoogleSignIn, error, isLoading, setCurr
             >
               Sign {ver} with email
             </button>
+          )}
+            </>
           )}
 
           {mode == 'login' ? (
