@@ -17,6 +17,7 @@ import { Zoomies } from 'ldrs/react';
 import 'ldrs/react/Zoomies.css';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebase-config';
+import MyDonations from '../components/MyDonations';
 
 interface ProfilePageProps {
   signups: SignUp[];
@@ -518,6 +519,9 @@ const ProfilePageContent: React.FC<ProfilePageProps & { user: User }> = (props) 
               </>
             )}
           </div>
+
+          {isCurrentUser && <MyDonations />}
+
           {/* <div className="bg-white p-6 rounded-2xl shadow-lg">
             <h3 className="text-xl font-bold mb-4">{user.name}'s Passions</h3>
             <div className="flex flex-wrap gap-3">
