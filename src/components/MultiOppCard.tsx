@@ -250,13 +250,22 @@ const MultiOppCard: React.FC<MultiOppCardProps> = ({
                   {/* RIGHT: Avatars above the button */}
                   <div className="flex flex-col items-center gap-2 flex-shrink-0">
                     <div className="flex -space-x-2">
+                      {/*
+                        * Blurred for signed-out visitors, matching the single
+                        * opportunity cards. The name goes with it: `title`
+                        * renders a native tooltip on hover, so leaving it in
+                        * place would hand over the very thing the blur hides,
+                        * and `alt` is readable the same way.
+                        */}
                       {participants.slice(0, 4).map((u) => (
                         <img
                           key={u.id}
                           src={getProfilePictureUrl(u.profile_image || null, u.photoURL)}
-                          alt={u.name}
-                          title={u.name}
-                          className="w-6 h-6 flex-shrink-0 rounded-full border-2 border-white object-cover"
+                          alt={currentUser ? u.name : 'Volunteer'}
+                          title={currentUser ? u.name : undefined}
+                          className={`w-6 h-6 flex-shrink-0 rounded-full border-2 border-white object-cover${
+                            currentUser ? '' : ' blur-[2px]'
+                          }`}
                           onError={(e) => {
                             const target = e.target as HTMLImageElement;
                             if (target.src !== '/backup.webp') target.src = '/backup.webp';

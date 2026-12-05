@@ -295,7 +295,12 @@ const OpportunityCard: React.FC<OpportunityCardProps> = ({
                 <img
                   className={`opportunity-card__student-avatar ${currentUser ? '' : 'restricted'}`}
                   src={getProfilePictureUrl(student.profile_image, student.photoURL)}
-                  alt={student.name}
+                  /*
+                   * Not the name while signed out: the blur hides the face,
+                   * but alt text is still read out by screen readers, shown
+                   * when images fail, and sitting in the accessibility tree.
+                   */
+                  alt={currentUser ? student.name : 'Volunteer'}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleProfileClick(student.id);
