@@ -49,6 +49,17 @@ type AuthView = 'login' | 'register';
 
 const ORGANIZATIONS_KEY = ['organizations'] as const;
 
+/*
+ * Fallbacks for queries that have no data yet, shared so they keep the same
+ * identity from one render to the next. A `data = []` default makes a brand-new
+ * array on every render, and the effect that copies these into `allOpps` then
+ * sees a "changed" dependency every time, sets state, re-renders and runs again
+ * without end. That froze the page for anyone whose queries had failed, such
+ * as a signed-out visitor getting 401s: every click went unanswered.
+ */
+const NO_OPPORTUNITIES: Opportunity[] = [];
+const NO_MULTIOPPS: MultiOpp[] = [];
+
 
 const AppContent: React.FC = () => {
   const navigate = useNavigate();
@@ -139,6 +150,8 @@ const AppContent: React.FC = () => {
       } catch (e: any) {
         console.error('Error verifying auth state:', e);
         setCurrentUser(null);
+        // Say why, rather than silently landing a returning user on sign-in.
+        setAuthError(e?.message || api.SERVER_UNREACHABLE_MESSAGE);
         setIsLoading(false);
       } finally {
         setAuthChecked(true);
@@ -171,12 +184,12 @@ const AppContent: React.FC = () => {
    * navigating back to a page no longer refetches the world.
    */
 
-  const { data: opportunities = [], isLoading: oppsLoading, error: oppsError } = useQuery({
+  const { data: opportunities = NO_OPPORTUNITIES, isLoading: oppsLoading, error: oppsError } = useQuery({
     queryKey: ['opportunities'],
     queryFn: api.getCurrentOpportunities
   });
 
-  const { data: multiopps = [], isLoading: multioppsLoading } = useQuery({
+  const { data: multiopps = NO_MULTIOPPS, isLoading: multioppsLoading } = useQuery({
     queryKey: ['multiopps'],
     queryFn: api.getMultiOpps
   });

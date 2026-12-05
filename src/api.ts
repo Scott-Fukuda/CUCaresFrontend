@@ -29,6 +29,10 @@ const ENDPOINT_URL = import.meta.env.VITE_ENDPOINT_URL;
 /** What the user is told once a fresh token has been tried and still failed. */
 export const EXPIRED_SESSION_MESSAGE = 'Please refresh this page.';
 
+/** Shown when we can't tell whether a signing-in user has an account. */
+export const SERVER_UNREACHABLE_MESSAGE =
+  "We couldn't reach CampusCares to load your account. Please try again in a few minutes.";
+
 /**
  * An API failure that still knows its HTTP status.
  *
@@ -845,16 +849,27 @@ const attemptSignIn = async (
   }
 
   // `getUserByEmail` swallows its failures and returns null, which is
-  // indistinguishable from "no such user". When the existence check disagrees,
-  // believe it and retry rather than sending an established user through
-  // registration a second time.
-  const exists = existence.status === 'fulfilled' && existence.value?.exists === true;
-  if (exists) {
+  // indistinguishable from "no such user". So the existence check decides, and
+  // only an explicit "no" from it means the person is new.
+  // checkUserExists resolves only when the server answered, and reports "no"
+  // as the absence of `exists: true`; it throws on any failure.
+  const exists = existence.status === 'fulfilled' ? existence.value?.exists === true : undefined;
+
+  if (exists === true) {
+    // An established user whose record didn't load: retry rather than send
+    // them through registration a second time.
     const retried = await getUserByEmail(email, token);
     if (retried) return { status: 'authenticated', user: retried };
+    throw new Error(SERVER_UNREACHABLE_MESSAGE);
   }
 
-  return { status: 'needs-registration' };
+  if (exists === false) return { status: 'needs-registration' };
+
+  // The existence check itself failed (server error, offline, unexpected
+  // reply), so we don't know whether this person has an account. Treating that
+  // as "new user" used to put every returning user in front of the signup form
+  // whenever the backend or its database was down.
+  throw new Error(SERVER_UNREACHABLE_MESSAGE);
 };
 
 export const resolveSignIn = async (

@@ -218,6 +218,30 @@ describe('resolveSignIn', () => {
     expect(result).toMatchObject({ user: { id: 7, name: 'Ada' } });
   });
 
+  it('does not send anyone to registration when the backend is down', async () => {
+    // Every lookup fails, as when the server or its database is unavailable.
+    // "We couldn't tell" must not be mistaken for "no such user".
+    vi.stubGlobal(
+      'fetch',
+      mockFetch(route({ check: { ok: false }, email: { ok: false } }), calls)
+    );
+
+    await expect(api.resolveSignIn('ada@cornell.edu', 'tok')).rejects.toThrow(
+      api.SERVER_UNREACHABLE_MESSAGE
+    );
+  });
+
+  it('reports an error rather than re-registering a known user whose record will not load', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch(route({ check: { ok: true, body: { exists: true } }, email: { ok: false } }), calls)
+    );
+
+    await expect(api.resolveSignIn('ada@cornell.edu', 'tok')).rejects.toThrow(
+      api.SERVER_UNREACHABLE_MESSAGE
+    );
+  });
+
   it('does not strand a user when the existence check itself fails', async () => {
     vi.stubGlobal('fetch', mockFetch(route({ check: { ok: false } }), calls));
 
