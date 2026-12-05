@@ -54,6 +54,8 @@ const Waiver = lazy(() => import('./pages/Waiver'));
 const CarpoolPage = lazy(() => import('./pages/CarpoolPage'));
 const ServiceJournal = lazy(() => import('./pages/ServiceJournal'));
 const AllOpportunitiesPage = lazy(() => import('./pages/AllOpportunitiesPage'));
+const DonatePage = lazy(() => import('./pages/DonatePage'));
+const DonationSuccessPage = lazy(() => import('./pages/DonationSuccessPage'));
 
 import { useState } from "react";
 
@@ -569,6 +571,10 @@ const AppRouter: React.FC<AppRouterProps> = ({
                             />
                         }
                     />
+
+                    {/* Donations: Stripe returns donors to /donate/success, or /donate?canceled=1 */}
+                    <Route path="/donate" element={<DonatePage />} />
+                    <Route path="/donate/success" element={<DonationSuccessPage currentUser={currentUser} />} />
 
                     {/* About Us */}
                     <Route path="/about-us" element={<AboutUsPage currentUser={currentUser} />} />
