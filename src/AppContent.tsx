@@ -66,6 +66,24 @@ const AppContent: React.FC = () => {
   const postSignInRedirectRef = useRef(false);
   const [authChecked, setAuthChecked] = useState(false);
 
+  /*
+   * Whether a sign-in the user started is still running.
+   *
+   * Firebase notifies the auth-state subscription the moment the popup (or the
+   * email link) resolves, so the subscription and the sign-in handler used to
+   * run the whole post-sign-in sequence against the same account at the same
+   * time, each navigating wherever its own copy of the logic decided. The
+   * handler owns an interactive sign-in; the subscription's job is restoring a
+   * session on load, and while the handler is working it stands aside.
+   */
+  const interactiveSignInRef = useRef(false);
+
+  /*
+   * The subscription is mounted once, so it would otherwise capture the first
+   * render's `completeSignIn` forever.
+   */
+  const completeSignInRef = useRef<(user: FirebaseUser) => Promise<void>>();
+
   useEffect(() => {
     latestLocationRef.current = location;
   }, [location]);
@@ -116,31 +134,29 @@ const AppContent: React.FC = () => {
         return;
       }
 
+      /*
+       * A sign-in the user started is already doing all of this, and knows
+       * things this callback does not -- which provider vouched for the
+       * address, and so whether the campus-domain shortcut applies. Running a
+       * second copy here meant two navigations per sign-in: an approved new
+       * Cornell user was sent to /register by the handler and to /login by
+       * this callback, and whichever landed second won.
+       */
+      if (interactiveSignInRef.current) {
+        setAuthChecked(true);
+        return;
+      }
+
       setIsLoading(true);
       try {
-        const token = await firebaseUser.getIdToken();
-        const resolution = await api.resolveSignIn(firebaseUser.email, token);
-
-        if (resolution.status === 'authenticated') {
-          setCurrentUser(resolution.user);
-          redirectAfterSignIn();
-        } else {
-          setCurrentUser(null);
-          const approval = await api.checkEmailApproval(firebaseUser.email);
-
-          if (approval.is_approved) {
-            setAuthView('register');
-            navigate('/register', { state: getAuthRedirectState() });
-          } else {
-            navigate('/login', { state: getAuthRedirectState() });
-          }
-          setIsLoading(false);
-        }
+        // The same path an interactive sign-in takes, rather than a parallel
+        // reimplementation of it that drifts.
+        await completeSignInRef.current?.(firebaseUser);
       } catch (e: any) {
         console.error('Error verifying auth state:', e);
         setCurrentUser(null);
-        setIsLoading(false);
       } finally {
+        setIsLoading(false);
         setAuthChecked(true);
       }
     });
@@ -442,10 +458,13 @@ const AppContent: React.FC = () => {
     }
   };
 
+  completeSignInRef.current = completeSignIn;
+
   // Google Sign-In Handler
   const handleGoogleSignIn = async () => {
     setAuthError(null);
     setIsLoading(true);
+    interactiveSignInRef.current = true;
 
     try {
       const firebaseUser = await signInWithGoogle();
@@ -454,6 +473,7 @@ const AppContent: React.FC = () => {
       console.error('Google sign-in error:', e);
       setAuthError(e.message || 'Google sign-in failed. Please try again.');
     } finally {
+      interactiveSignInRef.current = false;
       setIsLoading(false);
     }
   };
@@ -465,6 +485,7 @@ const AppContent: React.FC = () => {
   const handleEmailLinkSignIn = async (_email: string) => {
     setAuthError(null);
     setIsLoading(true);
+    interactiveSignInRef.current = true;
 
     try {
       const user = auth.currentUser;
@@ -486,6 +507,7 @@ const AppContent: React.FC = () => {
       setAuthError(e.message || 'Sign-in failed. Please try again.');
       navigate('/login', { replace: true });
     } finally {
+      interactiveSignInRef.current = false;
       setIsLoading(false);
     }
   };
