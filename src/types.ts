@@ -319,6 +319,47 @@ export interface Announcement {
   link: string;
 }
 
+/** What the donation page needs to render, from GET /donations/config. */
+export interface DonationConfig {
+  /** False until the backend has Stripe keys (and, for live keys, launch approval). */
+  enabled: boolean;
+  /** Stripe test mode: no real money moves. */
+  test_mode: boolean;
+  currency: string;
+  preset_amounts_cents: number[];
+  min_amount_cents: number;
+  max_amount_cents: number;
+  organization: string;
+  /** Legally required wording; the donation page must display it. */
+  tax_deductible_statement: string;
+}
+
+export type DonationStatus = 'pending' | 'succeeded' | 'failed' | 'expired' | 'refunded';
+
+export interface Donation {
+  id: number;
+  user_id: number | null;
+  donor_name: string | null;
+  donor_email: string | null;
+  amount_cents: number;
+  amount: string;
+  currency: string;
+  status: DonationStatus;
+  livemode: boolean;
+  created_at: string | null;
+  completed_at: string | null;
+  receipt_sent: boolean;
+}
+
+export interface AdminDonationsPage {
+  donations: Donation[];
+  page: number;
+  per_page: number;
+  total: number;
+  pages: number;
+  total_raised_cents: number;
+}
+
 export interface FeedOrderItem {
   id: number;
   is_multiopp: boolean;

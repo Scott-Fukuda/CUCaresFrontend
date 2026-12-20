@@ -4,6 +4,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { getProfilePictureUrl } from '../api';
 import SearchBar from './SearchBar';
 import Sidebar from './Sidebar';
+import { useDonationConfig } from '../hooks/useDonationConfig';
 
 interface HeaderProps {
   user: User;
@@ -24,6 +25,8 @@ const Header: React.FC<HeaderProps> = (props) => {
 
   const { user, points, pendingRequestCount, onLogout } = props;
   const [toggleSideBar, setToggleSideBar] = useState<boolean>(false);
+  // The Donate link appears only once the backend has donations open.
+  const { data: donationConfig } = useDonationConfig();
 
   const isActive = (page: string): boolean => {
     if (page === 'profile') {
@@ -77,6 +80,7 @@ const Header: React.FC<HeaderProps> = (props) => {
             <NavButton page="leaderboard" label="Leaderboard" />
             <NavButton page="about-us" label="About Us" />
             <NavButton page="profile" label="Profile" />
+            {donationConfig?.enabled && <NavButton page="donate" label="Donate" />}
           </nav>
         </div>
 

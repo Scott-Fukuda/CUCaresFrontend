@@ -2,6 +2,7 @@ import './index.scss';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { User } from '../../types';
 import ArrowBackIosIcon from '@mui/icons-material/ArrowBackIos';
+import { useDonationConfig } from '../../hooks/useDonationConfig';
 
 interface SidebarProps {
   toggleSideBar: boolean;
@@ -12,6 +13,7 @@ interface SidebarProps {
 const Sidebar: React.FC<SidebarProps> = ({ toggleSideBar, setToggleSideBar, currentUser }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { data: donationConfig } = useDonationConfig();
 
   return (
     <div className={`sidebar ${toggleSideBar ? 'active' : ''}`}>
@@ -41,6 +43,17 @@ const Sidebar: React.FC<SidebarProps> = ({ toggleSideBar, setToggleSideBar, curr
         >
           <p>My Opportunities</p>
         </div>
+        {donationConfig?.enabled && (
+          <div
+            className={`nav-opt ${location.pathname === '/donate' ? 'active' : ''}`}
+            onClick={() => {
+              setToggleSideBar(false);
+              navigate('/donate');
+            }}
+          >
+            <p>Donate</p>
+          </div>
+        )}
         {/* Admin page - only show for admin users */}
         {currentUser.admin && (
           <div

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import InviteLinkGenerator from '../components/InviteLinkGenerator';
 import AnnouncementAdmin from '../components/AnnouncementAdmin';
+import DonationsAdmin from '../components/DonationsAdmin';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { Opportunity, Organization, User, MultiOpp, FeedOrderItem, FeedItem } from '../types';
 import * as api from '../api';
@@ -137,6 +138,7 @@ const ADMIN_TABS = [
   { id: 'attendance', label: 'Attendance', description: 'Past opportunities whose attendance has not been marked yet.' },
   { id: 'feed', label: 'Feed order', description: 'Drag to reorder the feed and hide series.' },
   { id: 'outreach', label: 'Outreach', description: 'Announcement banner and invite links.' },
+  { id: 'donations', label: 'Donations', description: 'Every donation, and the CSV export for accounting.' },
   { id: 'data', label: 'Users & data', description: 'Emails, CSV exports and the security token.' },
 ] as const;
 
@@ -1628,6 +1630,8 @@ const promptAndDownloadCsv = async () => {
       <InviteLinkGenerator organizations={organizations} opportunities={opportunities} />
         </>
       )}
+
+      {activeTab === 'donations' && <DonationsAdmin />}
 
       {activeTab === 'data' && (
         <>

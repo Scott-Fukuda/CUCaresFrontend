@@ -1,4 +1,4 @@
-import { Announcement, User, MinimalUser, Opportunity, Organization, SignUp, Car, Friendship, FriendshipStatus, FriendshipsResponse, MiniOpp, MultiOpp, Waiver, Ride, FeedOrderItem, FeedOrderResponse } from './types';
+import { AdminDonationsPage, Announcement, Donation, DonationConfig, DonationStatus, User, MinimalUser, Opportunity, Organization, SignUp, Car, Friendship, FriendshipStatus, FriendshipsResponse, MiniOpp, MultiOpp, Waiver, Ride, FeedOrderItem, FeedOrderResponse } from './types';
 import { auth, signOut as firebaseSignOut } from './firebase-config';
 import { canUnregisterFromOpportunity } from './utils/timeUtils';
 import { subscribe } from 'diagnostics_channel';
@@ -1645,6 +1645,89 @@ export const updateAnnouncement = (announcement: Announcement): Promise<Announce
     method: 'PUT',
     body: JSON.stringify(announcement),
   });
+
+// DONATION endpoints
+//
+// Payment happens on Stripe's own hosted page: these functions only ever send
+// an amount in cents, and card details never pass through this app or our
+// backend. Whether a donation succeeded is decided by Stripe's signed webhook
+// on the backend, never by anything the browser reports.
+
+/** The message to show for a failed donation request. The donation endpoints put it in `error`. */
+export const donationErrorMessage = (error: unknown, fallback: string): string => {
+  if (error instanceof ApiError) {
+    if (typeof error.body?.error === 'string' && error.body.error) return error.body.error;
+    if (error.status === 403) return 'You do not have access to this.';
+  }
+  return fallback;
+};
+
+/** Public: presets, limits, and whether donations are open at all. */
+export const getDonationConfig = (): Promise<DonationConfig> => request('/donations/config');
+
+/** Records a pending donation and returns the Stripe Checkout URL to send the donor to. */
+export const startDonationCheckout = (
+  amountCents: number
+): Promise<{ checkout_url: string; donation_id: number }> =>
+  authenticatedRequest('/donations/checkout', {
+    method: 'POST',
+    body: JSON.stringify({ amount_cents: amountCents }),
+  });
+
+/** One of the caller's own checkouts, looked up by the session id Stripe put in the return URL. */
+export const getDonationCheckoutStatus = (sessionId: string): Promise<Donation> =>
+  authenticatedRequest(`/donations/checkout/${encodeURIComponent(sessionId)}`);
+
+/** The caller's completed donations, newest first. */
+export const getMyDonations = (): Promise<{ donations: Donation[]; total_cents: number }> =>
+  authenticatedRequest('/donations/me');
+
+export interface AdminDonationsQuery {
+  page?: number;
+  perPage?: number;
+  status?: DonationStatus | '';
+}
+
+const donationFilterParams = ({ status }: AdminDonationsQuery): URLSearchParams => {
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  return params;
+};
+
+/** Admin only: one page of all donations. */
+export const getAdminDonations = (query: AdminDonationsQuery = {}): Promise<AdminDonationsPage> => {
+  const params = donationFilterParams(query);
+  params.set('page', String(query.page ?? 1));
+  params.set('per_page', String(query.perPage ?? 25));
+  return authenticatedRequest(`/donations/admin?${params.toString()}`);
+};
+
+/** Admin only: download every matching donation record as a CSV file. */
+export const downloadDonationsCsv = async (query: AdminDonationsQuery = {}): Promise<void> => {
+  const token = await getFirebaseToken();
+  const params = donationFilterParams(query).toString();
+  const response = await fetch(`${ENDPOINT_URL}/api/donations/admin/export${params ? `?${params}` : ''}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new ApiError(body.error || response.statusText, response.status, body);
+  }
+
+  // Use the dated filename the backend chose, if the header is readable.
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="?([^"]+)"?/);
+  const filename = match?.[1] || `campuscares-donations-${new Date().toISOString().slice(0, 10)}.csv`;
+
+  const url = window.URL.createObjectURL(await response.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+};
 
 // MULTIOPP endpoints
 export const getMultiOpps = async (): Promise<MultiOpp[]> => {
