@@ -53,6 +53,18 @@ export const buildFeedItems = ({
   // Filter visible multiopps (excluding invisible ones set by admin)
   const invisibleSet = new Set(invisibleMultioppIds ?? []);
   const visibleMultiOpps = invisibleMultioppIds === null ? [] : multiopps.filter((m) => {
+    /*
+     * A series waiting on approval is not public yet, exactly as a standalone
+     * opp waiting on approval is not. This check was missing, so a recurring
+     * event submitted for review appeared on the Opportunities and Explore
+     * pages while it was still sitting in the admin queue -- the per-event
+     * approval filter in OpportunitiesPage only decides which dates to list
+     * under a series, not whether the series itself is shown.
+     *
+     * `getMultiOpps` already defaults a missing `approved` to false, so an
+     * older payload without the field stays hidden rather than leaking.
+     */
+    if (!m.approved) return false;
     if (invisibleSet.has(m.id)) return false;
     if (!m.visibility || m.visibility.length === 0) return true;
     if (!currentUser) return false;

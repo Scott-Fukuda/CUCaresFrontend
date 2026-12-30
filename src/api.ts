@@ -1185,6 +1185,14 @@ export const getUnapprovedOpportunities = async (): Promise<Opportunity[]> => {
         redirect_url: opp.redirect_url !== undefined ? opp.redirect_url : null,
         allow_carpool: opp.allow_carpool,
         carpool_id: opp.carpool_id !== undefined ? opp.carpool_id : null,
+        /*
+         * Which series this occurrence belongs to, if any. getOpportunities
+         * has always mapped these; this transform dropped them, so a recurring
+         * submission arrived as N unrelated opportunities and the review table
+         * had no way to tell that they were one event.
+         */
+        multiopp: opp.multiopp || null,
+        multiopp_id: opp.multiopp_id || null,
         // Set only for public nonprofit submissions; the admin review table
         // shows it so a reviewer can see who actually asked for volunteers.
         submitter: opp.submitter || null

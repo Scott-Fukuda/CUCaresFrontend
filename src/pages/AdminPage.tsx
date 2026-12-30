@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import InviteLinkGenerator from '../components/InviteLinkGenerator';
 import AnnouncementAdmin from '../components/AnnouncementAdmin';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -36,6 +36,11 @@ import { auth } from '../firebase-config';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useAllUsers } from '../hooks/useAllUsers';
+import {
+  UnapprovedReviewRow,
+  groupUnapprovedForReview,
+  reviewRowName,
+} from '../utils/unapprovedReview';
 
 interface AdminPageProps {
   currentUser: User;
@@ -537,6 +542,53 @@ const AdminPage: React.FC<AdminPageProps> = ({
     }
   };
 
+  // One review row per event, not per occurrence. See groupUnapprovedForReview.
+  const unapprovedReviewRows = useMemo(
+    () => groupUnapprovedForReview(unapprovedOpportunities),
+    [unapprovedOpportunities]
+  );
+
+  /** Ticks or unticks every occurrence a review row stands for. */
+  const handleReviewRowToggle = (row: UnapprovedReviewRow) => {
+    const ids = row.occurrences.map((o) => o.id);
+    const allSelected = ids.every((id) => selectedOpportunities.has(id));
+    const newSelected = new Set(selectedOpportunities);
+
+    // Partly-ticked selects the rest, rather than clearing what is there.
+    ids.forEach((id) => (allSelected ? newSelected.delete(id) : newSelected.add(id)));
+    setSelectedOpportunities(newSelected);
+  };
+
+  /** Deletes every occurrence a review row stands for, as one action. */
+  const handleDeleteReviewRow = async (row: UnapprovedReviewRow) => {
+    const isSeries = row.occurrences.length > 1;
+    const label = reviewRowName(row);
+    const confirmed = window.confirm(
+      isSeries
+        ? `Are you sure you want to delete "${label}" and all ${row.occurrences.length} of its dates? This action cannot be undone.`
+        : `Are you sure you want to delete the opportunity "${label}"? This action cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    const ids = new Set(row.occurrences.map((o) => o.id));
+    const originalUnapprovedOpportunities = [...unapprovedOpportunities];
+
+    try {
+      setUnapprovedOpportunities((prev) => prev.filter((opp) => !ids.has(opp.id)));
+      // A tick left behind would approve an occurrence that no longer exists.
+      setSelectedOpportunities((prev) => {
+        const next = new Set(prev);
+        ids.forEach((id) => next.delete(id));
+        return next;
+      });
+
+      await Promise.all(Array.from(ids).map((id) => api.deleteOpportunity(id)));
+    } catch (error: any) {
+      setUnapprovedOpportunities(originalUnapprovedOpportunities);
+      alert(`Error deleting opportunity: ${error.message}`);
+    }
+  };
+
   const handleOpportunityToggle = (oppId: number) => {
     const newSelected = new Set(selectedOpportunities);
     if (newSelected.has(oppId)) {
@@ -555,28 +607,6 @@ const AdminPage: React.FC<AdminPageProps> = ({
       newSelected.add(orgId);
     }
     setSelectedOrganizations(newSelected);
-  };
-
-  const handleDeleteOpportunity = async (oppId: number, oppName: string) => {
-    const confirmed = window.confirm(
-      `Are you sure you want to delete the opportunity "${oppName}"? This action cannot be undone.`
-    );
-    if (!confirmed) return;
-
-    // Store original state for potential rollback
-    const originalUnapprovedOpportunities = [...unapprovedOpportunities];
-
-    try {
-      // Immediately remove from frontend (optimistic update)
-      setUnapprovedOpportunities((prev) => prev.filter((opp) => opp.id !== oppId));
-
-      // Make API call to backend
-      await api.deleteOpportunity(oppId);
-    } catch (error: any) {
-      // Revert frontend state if backend delete failed
-      setUnapprovedOpportunities(originalUnapprovedOpportunities);
-      alert(`Error deleting opportunity: ${error.message}`);
-    }
   };
 
   const handleDeleteOrganization = async (orgId: number, orgName: string) => {
@@ -913,8 +943,10 @@ const promptAndDownloadCsv = async () => {
     }
   };
 
+  // Counts what the review tables show -- a recurring series is one pending
+  // event, not one per date, so the badge matches the list it points at.
   const pendingCount =
-    unapprovedOpportunities.length + unapprovedOrganizations.length + accessRequests.length;
+    unapprovedReviewRows.length + unapprovedOrganizations.length + accessRequests.length;
   const activeTabMeta = ADMIN_TABS.find((tab) => tab.id === activeTab);
 
   return (
@@ -1205,10 +1237,10 @@ const promptAndDownloadCsv = async () => {
           {/* Unapproved Opportunities */}
           <div className="mb-12">
             <h2 className="text-2xl font-semibold text-gray-900 mb-4">
-              Unapproved Opportunities ({unapprovedOpportunities.length})
+              Unapproved Opportunities ({unapprovedReviewRows.length})
             </h2>
 
-            {unapprovedOpportunities.length === 0 ? (
+            {unapprovedReviewRows.length === 0 ? (
               <div className="text-center py-8 text-gray-500 bg-white rounded-lg border">
                 <p>No unapproved opportunities.</p>
               </div>
@@ -1239,19 +1271,43 @@ const promptAndDownloadCsv = async () => {
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
-                      {unapprovedOpportunities.map((opp) => (
-                        <tr key={opp.id} className="hover:bg-gray-50">
+                      {unapprovedReviewRows.map((row) => {
+                        const opp = row.representative;
+                        const isSeries = row.occurrences.length > 1;
+                        const selectedCount = row.occurrences.filter((o) =>
+                          selectedOpportunities.has(o.id)
+                        ).length;
+                        const allSelected = selectedCount === row.occurrences.length;
+
+                        return (
+                        <tr key={row.key} className="hover:bg-gray-50">
                           <td className="px-6 py-4 whitespace-nowrap">
                             <input
                               type="checkbox"
-                              checked={selectedOpportunities.has(opp.id)}
-                              onChange={() => handleOpportunityToggle(opp.id)}
+                              checked={allSelected}
+                              /*
+                               * Half-ticked when only some dates of a series
+                               * are selected, which is reachable by approving
+                               * part of a series before this grouping existed.
+                               */
+                              ref={(el) => {
+                                if (el) el.indeterminate = selectedCount > 0 && !allSelected;
+                              }}
+                              onChange={() => handleReviewRowToggle(row)}
+                              aria-label={`Select ${reviewRowName(row)}`}
                               className="h-4 w-4 text-cornell-red focus:ring-cornell-red border-gray-300 rounded"
                             />
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <div>
-                              <div className="text-sm font-medium text-gray-900">{opp.name}</div>
+                              <div className="text-sm font-medium text-gray-900">
+                                {reviewRowName(row)}
+                                {isSeries && (
+                                  <span className="ml-2 inline-block rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 align-middle">
+                                    Recurring · {row.occurrences.length} dates
+                                  </span>
+                                )}
+                              </div>
                               <div className="break-words whitespace-pre-wrap">
                                 {opp.description ? opp.description : 'No description specified'}
                               </div>
@@ -1295,18 +1351,31 @@ const promptAndDownloadCsv = async () => {
                             )}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {formatDate(opp.date)}
+                            {isSeries ? (
+                              <div>
+                                <div>
+                                  {formatDate(row.occurrences[0].date)} –{' '}
+                                  {formatDate(row.occurrences[row.occurrences.length - 1].date)}
+                                </div>
+                                <div className="text-xs text-gray-500">
+                                  {row.occurrences.length} occurrences
+                                </div>
+                              </div>
+                            ) : (
+                              formatDate(opp.date)
+                            )}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <button
-                              onClick={() => handleDeleteOpportunity(opp.id, opp.name)}
+                              onClick={() => handleDeleteReviewRow(row)}
                               className="text-red-600 hover:text-red-900 font-medium"
                             >
-                              × Delete
+                              × Delete{isSeries ? ' series' : ''}
                             </button>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

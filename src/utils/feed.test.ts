@@ -16,7 +16,8 @@ const opp = (over: Partial<Opportunity> & { id: number }): Opportunity =>
 
 const multi = (over: Partial<MultiOpp> & { id: number }): MultiOpp =>
   ({ name: `multi${over.id}`, date: '2026-08-20', time: '12:00:00', days_of_week: [],
-     week_recurrences: 1, visibility: [], opportunities: [], ...over } as MultiOpp);
+     week_recurrences: 1, visibility: [], opportunities: [], approved: true,
+     ...over } as MultiOpp);
 
 const ids = (items: ReturnType<typeof buildFeedItems>) =>
   items.map((i) => `${i.kind}-${i.data.id}`);
@@ -53,6 +54,34 @@ describe('hidden multiopps', () => {
       invisibleMultioppIds: [2],
     });
     expect(ids(r)).toEqual(['opp-2']);
+  });
+});
+
+describe('unapproved items', () => {
+  it('drops standalone opps that are not approved', () => {
+    const r = build({ opportunities: [opp({ id: 1 }), opp({ id: 2, approved: false })] });
+    expect(ids(r)).toEqual(['opp-1']);
+  });
+
+  it('drops multiopps that are not approved', () => {
+    const r = build({ multiopps: [multi({ id: 1 }), multi({ id: 2, approved: false })] });
+    expect(ids(r)).toEqual(['multiopp-1']);
+  });
+
+  // A payload with no `approved` field at all must not be treated as approved:
+  // this is the shape a recurring submission arrived in when it showed up on
+  // the events page while still in the admin queue.
+  it('drops a multiopp whose approval is unknown', () => {
+    const r = build({ multiopps: [multi({ id: 1, approved: undefined })] });
+    expect(ids(r)).toEqual([]);
+  });
+
+  it('does not let an approved multiopp hide an unapproved opp with the same id', () => {
+    const r = build({
+      opportunities: [opp({ id: 7, approved: false })],
+      multiopps: [multi({ id: 7 })],
+    });
+    expect(ids(r)).toEqual(['multiopp-7']);
   });
 });
 
